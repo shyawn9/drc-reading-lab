@@ -1,0 +1,5 @@
+Name=Australian English
+Version=1.1.8.1
+ReleaseDate=16 April, 2014
+DefaultNumOrthAnalysisUnits=8
+DefaultNumPhonemeUnits=8
