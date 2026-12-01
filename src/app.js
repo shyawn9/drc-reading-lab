@@ -159,7 +159,12 @@ function deriveEvents(sim, onsets) {
       if (v > crit) { critSeen.add(p); push(f.t, 'crit', `Phoneme set ${p + 1}: ${b === BLANK_PH ? 'the blank (end of word)' : '/' + phonSym(b) + '/'} passes the criterion (${crit}).`, firstCrit); firstCrit = false; }
     }
   }
-  if (sim.result.named) push(sim.result.cycle, 'named', `Every set up to the blank is above the criterion: named /${ipaStr(sim.result.pronunciation)}/ after ${sim.result.cycle} cycles.`, true, null);
+  if (sim.result.named) {
+    const lg = F.length ? F[F.length - 1].gpc : null, short = sim.options.gpcRoute && !(lg && lg.terminator);
+    const seen = lg ? lg.letters.length : 0;
+    push(sim.result.cycle, 'named', `Every set up to the blank is above the criterion: named /${ipaStr(sim.result.pronunciation)}/ after ${sim.result.cycle} cycles.`
+      + (short ? ` The GPC route stops here too: it had received only ${seen} of ${w.length} letters${seen < w.length ? ` and never saw “${w.slice(seen)}”` : ''}. One letter every 17 cycles is too slow to keep up with the lexical route on a known word.` : ''), true, null);
+  }
   else push(sim.result.cycle, 'named', `No response within ${sim.result.cycle} cycles.`, true, null);
   const order = { visual: 0, lex: 1, gpc: 2, ext: 2, conflict: 3, crit: 4, named: 5 };
   ev.sort((a, b) => a.t - b.t || order[a.kind] - order[b.kind]);
@@ -564,7 +569,7 @@ function doHover() {
   else if (u && u.type === 'phoneme') { const i = u.p * NPH + u.id; html = tipHTML(`Phoneme unit /${phonSym(u.id)}/, set ${u.p + 1}`, 'Fill level = activation; colour = which route is feeding it now. It is named once it passes the criterion line.', `activation ${f3(buf.phonemes[i])} at cycle ${k}\nfrom lexical route ${buf.lexIn[i].toFixed(4)}\nfrom GPC route     ${buf.gpcIn[i].toFixed(4)}`, 'pp. 216–218', 'Click to see its inputs'); }
   else if (u && u.type === 'orth') html = tipHTML(`Word unit ${model.orthWords[u.id].toUpperCase()}`, 'Cells: amber where the letter in that position excites this word, violet where it inhibits it. Bar: activation.', `activation ${f3(buf.orth[u.id])} · frequency ${model.orthFreq[u.id].toLocaleString()}`, 'pp. 215–216', 'Click to see its inputs');
   else if (u && u.type === 'phon') html = tipHTML(`Pronunciation unit /${ipaStr(model.phonForms[u.id])}/`, `Linked one-to-one with ${model.p2o[u.id].map(w => model.orthWords[w].toUpperCase()).join(', ')}. Cells: amber where the phoneme in that set supports it, violet where it opposes it.`, `activation ${f3(buf.phon[u.id])}`, 'pp. 214–216', 'Click to see its inputs');
-  else if (u && u.type === 'gpcLetter') html = tipHTML(`GPC input, letter position ${u.p + 1}`, `This position becomes available to the route on cycle ${TABLE1.gpcOnset + u.p * TABLE1.gpcInterval}. Until then the route cannot see it, whatever the letter units are doing.`, null, 'pp. 216–217');
+  else if (u && u.type === 'gpcLetter') { const at = TABLE1.gpcOnset + u.p * TABLE1.gpcInterval, r = state.sim.result; html = tipHTML(`GPC input, letter position ${u.p + 1}`, `This position becomes available to the route on cycle ${at}. Until then the route cannot see it, whatever the letter units are doing. The route stops adding letters once the string is named.`, r.named && state.opts.gpcRoute && at > r.cycle ? `never reached in this run: named at cycle ${r.cycle}, before cycle ${at}` : null, 'pp. 216–217'); }
   else if (u && u.type === 'gpcOut') { const g = frameAt(k).gpc, s = g && g.slots[u.p]; html = s ? tipHTML(`GPC output, phoneme set ${u.p + 1}`, 'Sent to the phoneme system on every cycle. Its strength is .055 × the mean activation of the letters the rule consumed.', `/${s.blank ? 'end of word' : ipa(s.sym)}/  +${(TABLE1.gpcExc * s.act).toFixed(4)} per cycle`, 'p. 217') : null; }
   else if (u && u.type === 'tier') html = tipHTML(`${TIER_NAME[u.tier]} rules`, TIER_INFO[u.tier], `${(model.rulesByType[u.tier] || []).length} rules · currently ${state.opts.rules[u.tier] ? 'ON' : 'OFF'}`, 'pp. 216–217', 'Click to switch this tier on or off');
   else if (u && u.type === 'body') html = tipHTML(INFO_BODY.title, INFO_BODY.role, `currently ${state.opts.rules.body ? 'ON' : 'OFF'} · ${(model.rulesByType.body || []).length} rules`, null, 'Click to switch');

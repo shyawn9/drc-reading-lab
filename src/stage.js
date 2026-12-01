@@ -37,7 +37,7 @@ export function createStage(host) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.09; controls.minDistance = 6; controls.maxDistance = 400;
   controls.minAzimuthAngle = -0.9; controls.maxAzimuthAngle = 0.9; controls.minPolarAngle = 0.75; controls.maxPolarAngle = 2.3;
-  controls.zoomSpeed = 0.9; controls.rotateSpeed = 0.55; controls.screenSpacePanning = true;
+  controls.zoomSpeed = 3.2; controls.zoomToCursor = true; controls.rotateSpeed = 0.55; controls.screenSpacePanning = true;
   const fly = { on: false, T: new THREE.Vector3(), P: new THREE.Vector3() };
   controls.addEventListener('start', () => { fly.on = false; });
 
@@ -124,7 +124,7 @@ export function createStage(host) {
   {
     const c = comps.gpc, g = c.g, left = -c.w / 2 + 0.36;
     const cap = (text, x, y, color = C.muted, size = 0.24, align = 'left') => { const l = makeLabel(text, { size, weight: 600, color, align }); l.position.set(x, y, 0.01); g.add(l); return l; };
-    fine(cap('LETTERS RECEIVED · one at a time, left to right', left, 2.36));
+    fine(cap('LETTERS RECEIVED', left, 2.36));
     gpc.clock = cap('', 3.35, 2.36, C.gpc, 0.32, 'right');
     const trayY = 1.42;
     for (let p = 0; p < NPOS; p++) {
@@ -134,6 +134,8 @@ export function createStage(host) {
     gpc.cdBg = new THREE.Mesh(leftGeo, flat('line')); gpc.cdBg.scale.set(1.12, 0.09, 1); g.add(gpc.cdBg);
     gpc.cd = new THREE.Mesh(leftGeo, flat('gpc')); gpc.cd.scale.set(0.001, 0.09, 1); g.add(gpc.cd);
     gpc.cdY = trayY - 0.8; gpc.trayY = trayY;
+    gpc.unseen = makeLabel('', { size: 0.27, weight: 600, color: C.ok }); gpc.unseen.position.set(0, 0.36, 0.01); g.add(gpc.unseen);
+    gpc.unseenBar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flat('ok', 0.8)); gpc.unseenBar.visible = false; g.add(gpc.unseenBar);
     gpc.brY = 0.38; gpc.ruleY = -0.08; gpc.tierY = -0.5; gpc.outY = -1.85;
     for (let i = 0; i < NPOS; i++) {
       const b = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flat('gpc')); b.position.set(0, gpc.brY, 0.01); b.visible = false; g.add(b); gpc.brackets.push(b);
@@ -419,7 +421,8 @@ export function createStage(host) {
   }
 
   function updateGPC(view, dt) {
-    const { t, cyc, buf, cur, opts, time } = view, P = TABLE1, g = cur.gpc, on = opts.gpcRoute;
+    const { t, cyc, buf, cur, opts, time, sim } = view, P = TABLE1, g = cur.gpc, on = opts.gpcRoute;
+    const namedNow = sim.result.named && t >= sim.result.cycle, cutShort = namedNow && on && !(g && g.terminator);
     const avail = g ? g.letters.length + (g.terminator ? 1 : 0) : 0;
     // tray
     for (let p = 0; p < NPOS; p++) {
@@ -436,10 +439,15 @@ export function createStage(host) {
     // countdown to the next letter
     const done = (g && g.terminator) || !on;
     const nextIdx = Math.min(avail, NPOS - 1), prog = t < P.gpcOnset ? t / P.gpcOnset : ((t - P.gpcOnset) % P.gpcInterval) / P.gpcInterval;
-    gpc.cd.visible = gpc.cdBg.visible = !done && t >= 1;
+    gpc.cd.visible = gpc.cdBg.visible = !done && !cutShort && t >= 1;
     gpc.cdBg.position.set(gX(nextIdx) - 0.56, gpc.cdY, 0.01); gpc.cd.position.set(gX(nextIdx) - 0.56, gpc.cdY, 0.014); gpc.cd.scale.x = Math.max(0.001, prog * 1.12);
-    gpc.clock.setText(!on ? 'route switched off' : done ? 'whole string translated' : t < P.gpcOnset ? `first letter at cycle ${P.gpcOnset} · ${Math.max(0, Math.ceil(P.gpcOnset - t))} to go` : `next letter in ${P.gpcInterval - ((cyc - P.gpcOnset) % P.gpcInterval)} cycles`);
-    gpc.clock.setColor(!on ? cMuted : cGpc);
+    gpc.clock.setText(!on ? 'route switched off' : cutShort ? `stopped at cycle ${sim.result.cycle} · ${g ? g.letters.length : 0} of ${word.length} letters seen` : done ? 'whole string translated' : t < P.gpcOnset ? `first letter at cycle ${P.gpcOnset} · ${Math.max(0, Math.ceil(P.gpcOnset - t))} to go` : `next letter in ${P.gpcInterval - ((cyc - P.gpcOnset) % P.gpcInterval)} cycles`);
+    gpc.clock.setColor(!on ? cMuted : cutShort ? cOk : cGpc);
+    if (cutShort && avail <= Math.min(word.length, NPOS - 1)) {
+      const a = gX(avail), b = gX(Math.min(word.length, NPOS - 1));
+      gpc.unseen.setText(avail < word.length ? 'never reached: the word was named first' : 'end not reached: named first'); const hw = gpc.unseen.width() / 2; gpc.unseen.position.x = Math.min(Math.max((a + b) / 2, a - 0.56 + hw), 3.5 - hw);
+      gpc.unseenBar.visible = true; gpc.unseenBar.position.set((a + b) / 2, 0.68, 0.01); gpc.unseenBar.scale.set(b - a + 1.0, 0.06, 1);
+    } else { gpc.unseen.setText(''); gpc.unseenBar.visible = false; }
 
     // parse (changes only when the route receives a letter, so rebuild text only then)
     const key = g ? g.letters + '|' + g.terminator + '|' + g.graphemes.map(x => x.rule).join(',') + '|' + g.slots.map(s => s.sym).join('') : 'none';
