@@ -305,7 +305,7 @@ export class DRCModel {
           const act = g.lit.reduce((x, p) => x + letAct[p], 0) / g.lit.length;   // mean of matched letters (p. 217)
           slots.push({ sym: ph.sym, idx: this.phIndex.get(ph.sym), act, g: ph.g, outRule: ph.outRule ? ph.outRule.id : null, fromSym: ph.fromSym });
         }
-        if (term && slots.length < NPOS) slots.push({ sym: '_', idx: BL, act: letAct[s.length] ?? 0, g: -1, blank: true });
+        if (term && slots.length < NPOS) slots.push({ sym: '␣', idx: BL, act: letAct[s.length] ?? 0, g: -1, blank: true });
         for (let p = 0; p < slots.length; p++) {
           const sl = slots[p]; if (sl.idx === undefined) continue;
           gpcIn[p * NPH + sl.idx] += GPCexc * sl.act;
