@@ -189,14 +189,17 @@ function setPlaying(on) {
   $('playIcon').innerHTML = on ? '<path d="M3 2h4v12H3zm6 0h4v12H9z"/>' : '<path d="M4 2l10 6-10 6z"/>';
   $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
 }
+// Stepping never blocks: a press only moves the goal, and the display chases it. Pressing again mid-move
+// simply moves the goal further, so keys can be tapped or held as fast as you like.
 function stepTo(target) {
   setPlaying(false); target = Math.min(state.N, Math.max(0, target));
-  const span = Math.abs(target - state.t), dur = Math.min(3200, 420 + (span > 1 ? 130 * span : 0));
-  state.stepAnim = { from: state.t, to: target, start: performance.now(), dur, span, cps: span / (dur / 1000) };
+  const span = Math.abs(target - state.t);
+  state.stepAnim = { to: target, tau: span <= 2 ? 0.07 : Math.min(0.3, 0.07 + 0.011 * span) };
 }
+const stepBase = () => (state.stepAnim ? state.stepAnim.to : state.t);     // where we are heading, not where we are
 // Key-press mode: where one press takes you (a key moment, a fixed number of cycles, or the next GPC letter)
-function stepTarget(dir) {
-  const t = state.t, N = state.N, s = state.stepSize, eps = 1e-6;
+function stepTarget(dir, t = state.t) {
+  const N = state.N, s = state.stepSize, eps = 1e-6;
   if (s === 'key' || s === 'gpc') {
     let marks = s === 'key' ? state.events.filter(e => e.key).map(e => e.t) : [];
     if (s === 'gpc' && state.opts.gpcRoute) for (let c = TABLE1.gpcOnset; c < N; c += TABLE1.gpcInterval) marks.push(c);
@@ -206,10 +209,10 @@ function stepTarget(dir) {
   }
   const n = +s; return dir > 0 ? Math.min(N, (Math.floor(t / n + eps) + 1) * n) : Math.max(0, (Math.ceil(t / n - eps) - 1) * n);
 }
-function stepNext(dir) {
-  if (state.stepAnim) { state.t = state.stepAnim.to; state.stepAnim = null; }      // a second press finishes the move in progress
-  if (dir > 0 && state.t >= state.N) { state.t = 0; lastCap = 0; return; }         // at the end, the next press starts over
-  stepTo(stepTarget(dir));
+function stepNext(dir, wrap = false) {
+  const base = stepBase();
+  if (dir > 0 && base >= state.N) { if (wrap && !state.stepAnim) { state.t = 0; lastCap = 0; } return; }   // at the end, a fresh press of Next starts over
+  stepTo(stepTarget(dir, base));
 }
 function setMode(mode) {
   state.mode = mode; const step = mode === 'step';
@@ -223,8 +226,9 @@ function setMode(mode) {
 }
 function advance(dt) {
   if (state.stepAnim) {
-    const a = state.stepAnim, x = Math.min(1, (performance.now() - a.start) / a.dur), e = a.span > 1 ? x * x * (3 - 2 * x) : 1 - Math.pow(1 - x, 3);
-    state.t = a.from + (a.to - a.from) * e; if (x >= 1) state.stepAnim = null; return;
+    const a = state.stepAnim, d = a.to - state.t;
+    if (Math.abs(d) < 0.004) { state.t = a.to; state.stepAnim = null; } else state.t += d * (1 - Math.exp(-dt / a.tau));
+    return;
   }
   if (!state.playing || !state.N) return;
   const before = state.t;
@@ -249,7 +253,7 @@ function renderAt(t, time, dt) {
   for (const key in buf) lerpInto(buf[key], A[key], B[key], f);
   const r = state.run;
   view.t = t; view.cyc = k; view.frac = f; view.cur = A; view.sim = state.sim; view.opts = state.opts; view.time = time; view.N = state.N;
-  view.cps = state.playing ? cyclesPerSecond(t) : state.stepAnim ? Math.max(2, state.stepAnim.cps || 2) : 1;
+  view.cps = state.playing ? cyclesPerSecond(t) : state.stepAnim ? Math.max(2, Math.abs(state.stepAnim.to - t) / state.stepAnim.tau) : 1;
   view.naming = model.checkNaming(buf.phonemes, state.opts.params.criterion);
   view.sums.orth = r.orthSum[k] + (r.orthSum[Math.min(k + 1, state.N)] - r.orthSum[k]) * f;
   view.sums.phon = r.phonSum[k] + (r.phonSum[Math.min(k + 1, state.N)] - r.phonSum[k]) * f;
@@ -267,7 +271,7 @@ function renderStatic() {
   state.events.filter(e => e.key).forEach(e => {
     const li = document.createElement('li'); li.dataset.kind = e.kind; li.dataset.t = e.t;
     li.innerHTML = `<span class="c">${e.t}</span><span>${esc(e.text)}</span>`;
-    li.addEventListener('click', () => { setPlaying(false); state.stepAnim = { from: state.t, to: e.t, start: performance.now(), dur: 600 }; });
+    li.addEventListener('click', () => stepTo(e.t));
     ol.appendChild(li);
   });
 }
@@ -546,14 +550,14 @@ function start(w) {
   requestAnimationFrame(() => { const keep = state.sel.component; simulate(w); if (state.sel.unit) select({ component: keep }); setPlaying(true); });
 }
 
-$('play').addEventListener('click', () => { if (state.mode === 'step') { stepNext(1); return; } if (!state.playing && state.t >= state.N) { state.t = 0; state.passed = -1; } setPlaying(!state.playing); });
-$('capGo').addEventListener('click', () => (state.mode === 'step' ? stepNext(1) : setPlaying(true)));
+$('play').addEventListener('click', () => { if (state.mode === 'step') { stepNext(1, true); return; } if (!state.playing && state.t >= state.N) { state.t = 0; state.passed = -1; } setPlaying(!state.playing); });
+$('capGo').addEventListener('click', () => (state.mode === 'step' ? stepNext(1, true) : setPlaying(true)));
 $('restart').addEventListener('click', () => { state.stepAnim = null; state.t = 0; state.passed = -1; lastCap = 0; setPlaying(true); });
 $('modePlay').addEventListener('click', () => setMode('play'));
 $('modeStep').addEventListener('click', () => setMode('step'));
 $('stepSize').addEventListener('change', e => { state.stepSize = e.target.value; e.target.blur(); });
-$('stepBack').addEventListener('click', () => stepTo(Math.ceil(state.t - 1e-6) - 1));
-$('stepFwd').addEventListener('click', () => stepTo(Math.floor(state.t + 1e-6) + 1));
+$('stepBack').addEventListener('click', () => stepTo(Math.ceil(stepBase() - 1e-6) - 1));
+$('stepFwd').addEventListener('click', () => stepTo(Math.floor(stepBase() + 1e-6) + 1));
 $('dur').addEventListener('input', e => { state.duration = +e.target.value; $('durLbl').textContent = `${state.duration} s`; drawTimelineBase(); });
 $('slow').addEventListener('click', e => { state.slow = !state.slow; e.currentTarget.setAttribute('aria-pressed', String(state.slow)); });
 $('guided').addEventListener('click', e => {
@@ -572,9 +576,10 @@ $('inspClose').addEventListener('click', () => { openInspector(false, false); se
 addEventListener('keydown', e => {
   const tag = e.target && e.target.tagName, step = state.mode === 'step';
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-  if (e.code === 'Space' || (step && e.code === 'Enter')) { e.preventDefault(); if (tag === 'BUTTON') e.target.blur(); if (step) stepNext(1); else $('play').click(); }
-  else if (e.code === 'ArrowRight') { e.preventDefault(); if (step) stepNext(1); else $('stepFwd').click(); }
-  else if (e.code === 'ArrowLeft') { e.preventDefault(); if (step) stepNext(-1); else $('stepBack').click(); }
+  if (e.code === 'Space' || (step && e.code === 'Enter')) { e.preventDefault(); if (tag === 'BUTTON') e.target.blur(); if (step) stepNext(1, !e.repeat); else if (!e.repeat) $('play').click(); }
+  // arrows always work, in either mode, and may be tapped quickly or held down
+  else if (e.code === 'ArrowRight') { e.preventDefault(); if (tag === 'BUTTON') e.target.blur(); if (step) stepNext(1); else $('stepFwd').click(); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); if (tag === 'BUTTON') e.target.blur(); if (step) stepNext(-1); else $('stepBack').click(); }
   else if (e.code === 'Escape') select({ component: null }, true);
 });
 addEventListener('keyup', e => { if (e.code === 'Space' && e.target && e.target.tagName === 'BUTTON') e.preventDefault(); });

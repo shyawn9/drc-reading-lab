@@ -82,6 +82,19 @@ for (const size of ['key', '1', '5', '10', 'gpc']) {
   guard = 0; while (state.t > 0 && guard++ < 400) { const to = stepTarget(-1); if (!(to < state.t)) throw new Error('step back ' + size + ' stuck at ' + state.t); state.t = to; }
   print('step by ' + size + ': ' + seen.join(' → '));
 }
+// rapid presses: ten quick taps must move the goal ten steps, without waiting for any animation
+state.mode = 'step'; state.stepSize = '1'; state.t = 0; state.stepAnim = null;
+for (let i = 0; i < 10; i++) stepNext(1);
+if (!state.stepAnim || state.stepAnim.to !== 10) throw new Error('ten rapid presses reached ' + (state.stepAnim ? state.stepAnim.to : state.t) + ', not 10');
+for (let i = 0; i < 4; i++) stepNext(-1);
+if (state.stepAnim.to !== 6) throw new Error('rapid back presses reached ' + state.stepAnim.to + ', not 6');
+for (let i = 0; i < 400 && state.stepAnim; i++) advance(1 / 60);
+if (state.stepAnim || state.t !== 6) throw new Error('chase did not settle on 6: ' + state.t);
+state.mode = 'play'; state.t = 0; state.stepAnim = null;
+for (let i = 0; i < 7; i++) stepTo(Math.floor(stepBase() + 1e-6) + 1);
+if (state.stepAnim.to !== 7) throw new Error('play-mode arrow presses reached ' + state.stepAnim.to + ', not 7');
+state.stepAnim = null;
+print('rapid key presses: OK');
 state.mode = 'play';
 print('SMOKE OK: ' + frames + ' frames across ' + settings.length + ' settings × ' + words.length + ' strings');
 """
