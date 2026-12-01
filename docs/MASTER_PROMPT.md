@@ -100,6 +100,9 @@ The GPC route gets as much space and care as the lexicons.
 - **Guided mode**: playback pauses at each key moment (first input to each component, each GPC letter, each
   conflict, criterion crossings, naming) with a one-sentence explanation, and the camera moves to where it is
   happening.
+- **Key-press mode**: as an alternative to timed playback, nothing moves until the learner presses a key
+  (Space or →; ← goes back). One press advances to the next key moment, by 1, 5 or 10 cycles, or to the next
+  GPC letter, whichever they choose. Each move is animated.
 - A running **caption** always says, in plain language, what is happening now.
 - Controls for the paper's lesions (each route on/off) and the naming criterion (speeded .43, at leisure .70).
 - Keyboard: space (play/pause), ← → (step), Esc (back to overview).

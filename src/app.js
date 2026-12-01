@@ -15,6 +15,7 @@ const f2 = a => a.toFixed(2), f3 = a => a.toFixed(3);
 
 const state = {
   word: '', sim: null, frames: [], N: 0, t: 0, playing: false, duration: 10, slow: false, guided: false,
+  mode: 'play', stepSize: 'key',      // 'play' = continuous playback; 'step' = advance only on a key press
   opts: { lexicalRoute: true, gpcRoute: true, rules: Object.fromEntries(RULE_CATEGORIES.map(c => [c.id, c.default])), params: { criterion: 0.43 } },
   run: null, cls: null, events: [], sel: { component: null, unit: null }, stepAnim: null, waitAt: -1, passed: -1,
 };
@@ -183,17 +184,46 @@ function cycleOf(sec) {
 function cyclesPerSecond(t) { const c = Math.min(state.N - 1, Math.max(0, Math.floor(t))), d = state.run.cum[c + 1] - state.run.cum[c]; return (d > 0 ? 1 / (state.duration * d) : 99) * (state.slow ? 0.25 : 1); }
 
 function setPlaying(on) {
+  if (state.mode === 'step') { state.playing = false; return; }
   state.playing = on; if (on) { state.stepAnim = null; state.waitAt = -1; $('capGo').hidden = true; }
   $('playIcon').innerHTML = on ? '<path d="M3 2h4v12H3zm6 0h4v12H9z"/>' : '<path d="M4 2l10 6-10 6z"/>';
   $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
 }
 function stepTo(target) {
   setPlaying(false); target = Math.min(state.N, Math.max(0, target));
-  state.stepAnim = { from: state.t, to: target, start: performance.now(), dur: 420 };
+  const span = Math.abs(target - state.t), dur = Math.min(3200, 420 + (span > 1 ? 130 * span : 0));
+  state.stepAnim = { from: state.t, to: target, start: performance.now(), dur, span, cps: span / (dur / 1000) };
+}
+// Key-press mode: where one press takes you (a key moment, a fixed number of cycles, or the next GPC letter)
+function stepTarget(dir) {
+  const t = state.t, N = state.N, s = state.stepSize, eps = 1e-6;
+  if (s === 'key' || s === 'gpc') {
+    let marks = s === 'key' ? state.events.filter(e => e.key).map(e => e.t) : [];
+    if (s === 'gpc' && state.opts.gpcRoute) for (let c = TABLE1.gpcOnset; c < N; c += TABLE1.gpcInterval) marks.push(c);
+    marks = [...new Set([0, ...marks, N])].sort((a, b) => a - b);
+    const hit = dir > 0 ? marks.find(m => m > t + eps) : [...marks].reverse().find(m => m < t - eps);
+    return hit === undefined ? (dir > 0 ? N : 0) : hit;
+  }
+  const n = +s; return dir > 0 ? Math.min(N, (Math.floor(t / n + eps) + 1) * n) : Math.max(0, (Math.ceil(t / n - eps) - 1) * n);
+}
+function stepNext(dir) {
+  if (state.stepAnim) { state.t = state.stepAnim.to; state.stepAnim = null; }      // a second press finishes the move in progress
+  if (dir > 0 && state.t >= state.N) { state.t = 0; lastCap = 0; return; }         // at the end, the next press starts over
+  stepTo(stepTarget(dir));
+}
+function setMode(mode) {
+  state.mode = mode; const step = mode === 'step';
+  $('modePlay').setAttribute('aria-pressed', String(!step)); $('modeStep').setAttribute('aria-pressed', String(step));
+  $('durWrap').hidden = step; $('stepWrap').hidden = !step;
+  if (step) { if (state.guided) $('guided').click(); setPlaying(false); }
+  $('guided').disabled = step; $('slow').disabled = step; $('guided').style.opacity = $('slow').style.opacity = step ? 0.4 : 1;
+  $('capGo').hidden = !step; $('capGo').textContent = step ? 'Next ▸' : 'Continue';
+  $('playIcon').innerHTML = step ? '<path d="M3 2l8 6-8 6zM12 2h2v12h-2z"/>' : '<path d="M4 2l10 6-10 6z"/>';
+  $('play').setAttribute('aria-label', step ? 'Next step' : 'Play'); lastCap = 0;
 }
 function advance(dt) {
   if (state.stepAnim) {
-    const a = state.stepAnim, x = Math.min(1, (performance.now() - a.start) / a.dur), e = 1 - Math.pow(1 - x, 3);
+    const a = state.stepAnim, x = Math.min(1, (performance.now() - a.start) / a.dur), e = a.span > 1 ? x * x * (3 - 2 * x) : 1 - Math.pow(1 - x, 3);
     state.t = a.from + (a.to - a.from) * e; if (x >= 1) state.stepAnim = null; return;
   }
   if (!state.playing || !state.N) return;
@@ -219,7 +249,7 @@ function renderAt(t, time, dt) {
   for (const key in buf) lerpInto(buf[key], A[key], B[key], f);
   const r = state.run;
   view.t = t; view.cyc = k; view.frac = f; view.cur = A; view.sim = state.sim; view.opts = state.opts; view.time = time; view.N = state.N;
-  view.cps = state.playing ? cyclesPerSecond(t) : state.stepAnim ? 2 : 1;
+  view.cps = state.playing ? cyclesPerSecond(t) : state.stepAnim ? Math.max(2, state.stepAnim.cps || 2) : 1;
   view.naming = model.checkNaming(buf.phonemes, state.opts.params.criterion);
   view.sums.orth = r.orthSum[k] + (r.orthSum[Math.min(k + 1, state.N)] - r.orthSum[k]) * f;
   view.sums.phon = r.phonSum[k] + (r.phonSum[Math.min(k + 1, state.N)] - r.phonSum[k]) * f;
@@ -384,7 +414,9 @@ function updateDom(k, t) {
   let cur = null; for (const e of state.events) { if (e.t <= t + 1e-6) cur = e; else break; }
   if (cur !== lastCap) {
     lastCap = cur; const cap = $('caption');
-    cap.dataset.kind = cur ? cur.kind : 'visual'; $('capText').textContent = cur ? cur.text : 'Press play. Hover anything to see what it does; click a component to zoom in, or a word, letter or phoneme to see what feeds it.';
+    cap.dataset.kind = cur ? cur.kind : 'visual'; if (cur) $('capText').textContent = cur.text;
+    else if (state.mode === 'step') $('capText').innerHTML = 'Press <kbd>Space</kbd> or <kbd>→</kbd> to take the first step, <kbd>←</kbd> to go back. Nothing moves until you press.';
+    else $('capText').textContent = 'Press play. Hover anything to see what it does; click a component to zoom in, or a word, letter or phoneme to see what feeds it.';
   }
   $('capCyc').textContent = `cycle ${k}`;
   if (k !== lastCyc) {
@@ -510,13 +542,16 @@ for (const [id, v] of [['critFast', 0.43], ['critSlow', 0.70]]) {
 }
 function start(w) {
   // answer the click at once, then run the model on the next frame so the page never appears to hang
-  $('capText').textContent = `Running the model on “${w}”…`; lastCap = null; setPlaying(false);
+  $('capText').textContent = `Running the model on “${w}”…`; lastCap = 0; setPlaying(false);
   requestAnimationFrame(() => { const keep = state.sel.component; simulate(w); if (state.sel.unit) select({ component: keep }); setPlaying(true); });
 }
 
-$('play').addEventListener('click', () => { if (!state.playing && state.t >= state.N) { state.t = 0; state.passed = -1; } setPlaying(!state.playing); });
-$('capGo').addEventListener('click', () => setPlaying(true));
-$('restart').addEventListener('click', () => { state.t = 0; state.passed = -1; setPlaying(true); });
+$('play').addEventListener('click', () => { if (state.mode === 'step') { stepNext(1); return; } if (!state.playing && state.t >= state.N) { state.t = 0; state.passed = -1; } setPlaying(!state.playing); });
+$('capGo').addEventListener('click', () => (state.mode === 'step' ? stepNext(1) : setPlaying(true)));
+$('restart').addEventListener('click', () => { state.stepAnim = null; state.t = 0; state.passed = -1; lastCap = 0; setPlaying(true); });
+$('modePlay').addEventListener('click', () => setMode('play'));
+$('modeStep').addEventListener('click', () => setMode('step'));
+$('stepSize').addEventListener('change', e => { state.stepSize = e.target.value; e.target.blur(); });
 $('stepBack').addEventListener('click', () => stepTo(Math.ceil(state.t - 1e-6) - 1));
 $('stepFwd').addEventListener('click', () => stepTo(Math.floor(state.t + 1e-6) + 1));
 $('dur').addEventListener('input', e => { state.duration = +e.target.value; $('durLbl').textContent = `${state.duration} s`; drawTimelineBase(); });
@@ -535,12 +570,14 @@ $('inspToggle').addEventListener('click', () => openInspector($('insp').classLis
 $('inspOpen').addEventListener('click', () => openInspector(true));
 $('inspClose').addEventListener('click', () => { openInspector(false, false); select({ component: null }, true); });
 addEventListener('keydown', e => {
-  if (e.target && e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
-  if (e.code === 'Space') { e.preventDefault(); $('play').click(); }
-  else if (e.code === 'ArrowRight') $('stepFwd').click();
-  else if (e.code === 'ArrowLeft') $('stepBack').click();
+  const tag = e.target && e.target.tagName, step = state.mode === 'step';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (e.code === 'Space' || (step && e.code === 'Enter')) { e.preventDefault(); if (tag === 'BUTTON') e.target.blur(); if (step) stepNext(1); else $('play').click(); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); if (step) stepNext(1); else $('stepFwd').click(); }
+  else if (e.code === 'ArrowLeft') { e.preventDefault(); if (step) stepNext(-1); else $('stepBack').click(); }
   else if (e.code === 'Escape') select({ component: null }, true);
 });
+addEventListener('keyup', e => { if (e.code === 'Space' && e.target && e.target.tagName === 'BUTTON') e.preventDefault(); });
 
 // ------------------------------------------------------------------------------------------
 // Hover and click on the diagram

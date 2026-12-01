@@ -72,6 +72,17 @@ for (const w of ['pint', 'chef', 'starn']) {
   print('    onsets ' + JSON.stringify(state.run.onsets));
   for (const e of state.events) if (e.key) print('  ' + e.t + ' [' + e.kind + '] ' + e.text);
 }
+// key-press mode: every step size must walk forward to the end and back to the start
+simulate('pint');
+for (const size of ['key', '1', '5', '10', 'gpc']) {
+  state.mode = 'step'; state.stepSize = size; state.t = 0; state.stepAnim = null;
+  const seen = [0]; let guard = 0;
+  while (state.t < state.N && guard++ < 400) { const to = stepTarget(1); if (!(to > state.t)) throw new Error('step ' + size + ' does not advance from ' + state.t); state.t = to; seen.push(to); }
+  if (state.t !== state.N) throw new Error('step ' + size + ' never reaches the end');
+  guard = 0; while (state.t > 0 && guard++ < 400) { const to = stepTarget(-1); if (!(to < state.t)) throw new Error('step back ' + size + ' stuck at ' + state.t); state.t = to; }
+  print('step by ' + size + ': ' + seen.join(' → '));
+}
+state.mode = 'play';
 print('SMOKE OK: ' + frames + ' frames across ' + settings.length + ' settings × ' + words.length + ' strings');
 """
 
