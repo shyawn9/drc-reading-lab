@@ -15,9 +15,12 @@ over 1–30 seconds (10 s by default), showing every layer and the connections b
 
 | Path | What it is |
 |---|---|
+| `docs/MASTER_PROMPT.md` | The brief the visualizer is built to (version 2): what every visual element must communicate. |
 | `docs/SPEC.md` | The model as the 2001 paper specifies it, with page references, and every place where we had to choose (D1–D11). |
 | `src/drc.js` | The simulation engine (equations, Table 1 parameters, serial GPC route, naming criterion). |
-| `src/app.js`, `index.html` | The 3D visualizer. |
+| `src/stage.js` | The 3D architecture: enclosed components, pathways with per-cycle pulses, lexicon candidates, the GPC stage, phoneme buckets. |
+| `src/app.js`, `index.html` | Playback (slowed early cycles), cascade timeline, guided mode, inspector, hover and click. |
+| `src/ui3d.js`, `src/common.js` | Drawing kit (text, tiles, pipes) and shared naming helpers. |
 | `src/data.js` | Vocabulary, letter features, phonemes and GPC rules, generated from `data/`. |
 | `data/` | The authors' DRC 1.2 language files (from maxcoltheart.wordpress.com/drc). |
 | `tests/sanity.js` | Engine checks against the paper (STRAP timing from Fig. 9, CHEF/STARN, regularity, lesions). |

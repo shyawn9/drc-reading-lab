@@ -11,11 +11,16 @@ import pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 src = lambda p: (ROOT / p).read_text()
 
-app = src("src/app.js")
-three_imports = [l for l in app.splitlines() if l.startswith("import ") and "three" in l]
-app_body = "\n".join(l for l in app.splitlines() if not l.startswith("import "))
+MODULES = ["src/data.js", "src/drc.js", "src/ui3d.js", "src/common.js", "src/stage.js", "src/app.js"]   # dependency order
 strip_exports = lambda s: re.sub(r"^export (const|class|function) ", r"\1 ", s, flags=re.M)
-bundle = "\n".join(three_imports) + "\n" + strip_exports(src("src/data.js")) + "\n" + strip_exports(src("src/drc.js")) + "\n" + app_body
+three_imports, bodies = [], []
+for m in MODULES:
+    lines = src(m).splitlines()
+    for l in lines:
+        if l.startswith("import ") and "three" in l and l not in three_imports:
+            three_imports.append(l)
+    bodies.append(f"// ===== {m} =====\n" + strip_exports("\n".join(l for l in lines if not l.startswith("import "))))
+bundle = "\n".join(three_imports) + "\n" + "\n".join(bodies)
 assert "</script" not in bundle
 
 page = src("index.html").replace('<script type="module" src="src/app.js"></script>', "<script type=\"module\">\n" + bundle + "\n</script>")

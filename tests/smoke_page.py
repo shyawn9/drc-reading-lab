@@ -39,19 +39,14 @@ globalThis.addEventListener = (ev, fn) => { (__handlers['window:' + ev] ||= []).
 globalThis.devicePixelRatio = 2; globalThis.innerWidth = 1400; globalThis.innerHeight = 900;
 const __raf = []; globalThis.requestAnimationFrame = fn => __raf.push(fn);
 globalThis.setTimeout = fn => __raf.push(fn);
+globalThis.performance = { now: () => Date.now() };
 """ + "\n".join(f"const {n} = mk('{n}');" for n in names)
 
 test = r"""
 const words = ['pint', 'chef', 'starn', 'brane', 'a', 'qqqq', 'scratchy', 'thought'];
 let frames = 0;
-const settings = [
-  {},
-  { rules: { body: true } },
-  { gpcRoute: false },
-  { lexicalRoute: false },
-  { rules: { sing: false, out: false } },
-  { params: { criterion: 0.7 } },
-];
+const settings = [ {}, { rules: { body: true } }, { gpcRoute: false }, { lexicalRoute: false }, { rules: { sing: false, out: false } }, { params: { criterion: 0.7 } } ];
+const units = [{ type: 'orth', id: 100 }, { type: 'phon', id: 100 }, { type: 'letter', p: 0, id: 15 }, { type: 'phoneme', p: 1, id: 3 }];
 for (const s of settings) {
   state.opts = { lexicalRoute: true, gpcRoute: true, rules: Object.fromEntries(RULE_CATEGORIES.map(c => [c.id, c.default])), params: { criterion: 0.43 } };
   if (s.rules) Object.assign(state.opts.rules, s.rules);
@@ -60,16 +55,24 @@ for (const s of settings) {
   if (s.lexicalRoute === false) state.opts.lexicalRoute = false;
   for (const w of words) {
     simulate(w);
-    for (let t = 0; t <= state.N; t += Math.max(1, state.N / 10) + 0.37) { state.t = t; updateScene(t, t); frames++; }
-    state.t = state.N; updateScene(state.N, 1);
+    let i = 0;
+    for (let t = 0; t <= state.N; t += Math.max(1, state.N / 10) + 0.37) {
+      state.sel = { component: ['let', 'orth', 'phon', 'gpc', 'phm', null][i % 6], unit: i % 3 === 0 ? units[i % 4] : null }; lastLive = -1e9; i++;
+      state.t = t; renderAt(t, t, 0.016); frames++;
+      const sec = secOf(t), back = cycleOf(sec); if (Math.abs(back - Math.min(t, state.N)) > 1e-3) throw new Error('time warp not invertible at ' + t + ' → ' + back);
+      for (const u of units) inputsOf(u, Math.floor(t));
+    }
+    state.playing = true; state.guided = true; state.t = 0; state.passed = -1; for (let j = 0; j < 40; j++) { advance(0.3); if (!state.playing) state.playing = true; } state.guided = false; state.playing = false;
+    state.t = state.N; renderAt(state.N, 1, 0.016);
   }
 }
-// queued startup callbacks
-for (const fn of __raf.splice(0, 5)) fn();
-print('events for pint:'); simulate('pint'); for (const e of state.events) print('  ' + e.t + ' [' + e.kind + '] ' + e.text);
-print('events for chef:'); simulate('chef'); for (const e of state.events) print('  ' + e.t + ' [' + e.kind + '] ' + e.text);
-state.opts.rules.body = true; print('events for yacht with body rules:'); simulate('yacht'); for (const e of state.events) print('  ' + e.t + ' [' + e.kind + '] ' + e.text);
-print('SMOKE OK: ' + frames + ' frames rendered across ' + settings.length + ' settings × ' + words.length + ' strings');
+state.opts = { lexicalRoute: true, gpcRoute: true, rules: Object.fromEntries(RULE_CATEGORIES.map(c => [c.id, c.default])), params: { criterion: 0.43 } };
+for (const w of ['pint', 'chef', 'starn']) {
+  simulate(w); print('--- ' + w + ': candidates ' + state.run.cands.orth.map(i => model.orthWords[i]).join(', ') + ' | ' + state.run.cands.phon.map(i => model.phonForms[i]).join(', '));
+  print('    onsets ' + JSON.stringify(state.run.onsets));
+  for (const e of state.events) if (e.key) print('  ' + e.t + ' [' + e.kind + '] ' + e.text);
+}
+print('SMOKE OK: ' + frames + ' frames across ' + settings.length + ' settings × ' + words.length + ' strings');
 """
 
 with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:

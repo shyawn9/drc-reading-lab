@@ -67,6 +67,10 @@ export class DRCModel {
     this.orthWords = orthWords; this.phonForms = phonForms;
     this.orthIndex = orthMap; this.phonIndex = phonMap;
     this.o2p = o2p; this.p2o = p2o;
+    // flat one-to-one tables for the inner loop; the few extra links (homographs, homophones) are listed separately
+    this.o2p1 = Int32Array.from(o2p, a => a[0]); this.p2o1 = Int32Array.from(p2o, a => a[0]);
+    this.o2pX = []; o2p.forEach((a, w) => a.slice(1).forEach(u => this.o2pX.push(w, u)));
+    this.p2oX = []; p2o.forEach((a, u) => a.slice(1).forEach(w => this.p2oX.push(u, w)));
     this.W = orthWords.length; this.U = phonForms.length;
 
     // letters of each word by position (blank-padded) and phonemes of each pronunciation
@@ -267,16 +271,16 @@ export class DRCModel {
       for (let w = 0; w < W; w++) {
         const base = w * NPOS; let exc = 0, inh = 0;
         for (let p = 0; p < NPOS; p++) { const a = let_[p * NLET + this.orthLet[base + p]]; exc += a; inh += letSum[p] - a; }
-        let fromPhon = 0; for (const u of this.o2p[w]) fromPhon += phl[u];
-        nOrth[w] = LOexc * exc - LOinh * inh + P.phonOrthExc * fromPhon - P.orthOrthInh * (orthSum - orth[w]) + cfsO[w];
+        nOrth[w] = LOexc * exc - LOinh * inh + P.phonOrthExc * phl[this.o2p1[w]] - P.orthOrthInh * (orthSum - orth[w]) + cfsO[w];
       }
+      for (let i = 0; i < this.o2pX.length; i += 2) nOrth[this.o2pX[i]] += P.phonOrthExc * phl[this.o2pX[i + 1]];
       // phonological lexicon
       for (let u = 0; u < U; u++) {
         const base = u * NPOS; let exc = 0, inh = 0;
         for (let p = 0; p < NPOS; p++) { const a = phm[p * NPH + this.phonPh[base + p]]; exc += a; inh += phmSum[p] - a; }
-        let fromOrth = 0; for (const w of this.p2o[u]) fromOrth += orth[w];
-        nPhl[u] = P.orthPhonExc * fromOrth + P.phonemePhonExc * exc - P.phonemePhonInh * inh - P.phonPhonInh * (phlSum - phl[u]) + cfsP[u];
+        nPhl[u] = P.orthPhonExc * orth[this.p2o1[u]] + P.phonemePhonExc * exc - P.phonemePhonInh * inh - P.phonPhonInh * (phlSum - phl[u]) + cfsP[u];
       }
+      for (let i = 0; i < this.p2oX.length; i += 2) nPhl[this.p2oX[i]] += P.orthPhonExc * orth[this.p2oX[i + 1]];
       // phoneme layer: lexical input + GPC input − within-position lateral inhibition
       lexIn.fill(0); gpcIn.fill(0);
       for (let u = 0; u < U; u++) {
@@ -329,8 +333,8 @@ export class DRCModel {
       // ---- naming check (between cycles, pp. 217–218)
       const naming = this.checkNaming(phm, P.criterion);
       if (o.record) frames.push({
-        t, letters: Float32Array.from(let_), orth: Float32Array.from(orth), phon: Float32Array.from(phl),
-        phonemes: Float32Array.from(phm), lexIn: Float32Array.from(lexIn), gpcIn: Float32Array.from(gpcIn), gpc: gpcState, naming,
+        t, letters: new Float32Array(let_), orth: new Float32Array(orth), phon: new Float32Array(phl),
+        phonemes: new Float32Array(phm), lexIn: new Float32Array(lexIn), gpcIn: new Float32Array(gpcIn), gpc: gpcState, naming,
       });
       if (naming.named) { result = { named: true, cycle: t, pronunciation: naming.pron, set: naming.set }; break; }
     }
