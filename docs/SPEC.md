@@ -145,3 +145,10 @@ number. The scan adds no time. Criterion above .70 simulates reading "at leisure
   dashed outline, labelled "reading via word meaning · part of the theory · not built", and the legend says what dashed
   means. This keeps the paper's reason for drawing it: part of the dual-route theory, not implemented in the 2001
   model. No visible text says "Fig. N"; citations give pages instead.
+- **D16 — Semantic system placement** (user decision, 2026-12-02). The semantic system sits on the far (left) side of the lexical route,
+  outside every group frame, level with the gap between the two lexicons; its dashed links meet the lexicons' outer
+  edges. It used to sit between the lexical and sublexical routes, which made it look like part of the reading
+  routes; it is a general system of word meaning, connected only to the lexicons. The lexical route moved 1.5 units
+  inward into the space it left. General rule for the series: components sit close together when they share a
+  system, rely directly on each other, or process at similar time points, and nothing sits between or inside
+  components it is not part of.
