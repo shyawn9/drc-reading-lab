@@ -943,7 +943,8 @@ const WHITE = new THREE.Color('#ffffff'), TMP = new THREE.Color(), V = new THREE
 // Navigation added on top of OrbitControls:
 //  * trackpad pinch zooms as readily as a two-finger scroll does (browsers report a pinch as tiny
 //    ctrl+wheel deltas, Safari as gesture events, so both are scaled up and replayed as ordinary wheel input);
-//  * right-button drag grabs the diagram plane and pans it exactly under the pointer, with no easing.
+//  * dragging with the left or right button grabs the diagram plane and pans it exactly under the pointer,
+//    with no easing (there is no rotation: the diagram is flat).
 const PINCH_GAIN = 20;
 function installNavigation(host, canvas, camera, controls, stopFly) {
   const replay = (src, deltaY) => canvas.dispatchEvent(new WheelEvent('wheel', {
@@ -967,8 +968,8 @@ function installNavigation(host, canvas, camera, controls, stopFly) {
   });
   host.addEventListener('gestureend', e => e.preventDefault());
 
-  // right-button pan: the world point under the pointer when the button went down stays under the pointer
-  controls.mouseButtons.RIGHT = -1;                      // OrbitControls ignores the right button now
+  // drag to pan: the world point under the pointer when the button went down stays under the pointer
+  controls.mouseButtons.LEFT = -1; controls.mouseButtons.RIGHT = -1;   // OrbitControls leaves both buttons to us
   const rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), grab = new THREE.Vector3(), hit = new THREE.Vector3();
   const zPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), viewPlane = new THREE.Plane(), dir = new THREE.Vector3();
   let plane = zPlane, panId = null;
@@ -986,7 +987,7 @@ function installNavigation(host, canvas, camera, controls, stopFly) {
   }
   host.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 2 || e.pointerType === 'touch') return;
+    if ((e.button !== 0 && e.button !== 2) || e.pointerType === 'touch') return;
     plane = zPlane;
     if (!cast(e.clientX, e.clientY, plane, grab)) {        // pointer off the diagram plane: use the plane facing the camera
       camera.getWorldDirection(dir); plane = viewPlane.setFromNormalAndCoplanarPoint(dir, controls.target);
@@ -997,7 +998,7 @@ function installNavigation(host, canvas, camera, controls, stopFly) {
   });
   canvas.addEventListener('pointermove', e => {
     if (e.pointerId !== panId) return;
-    if (!(e.buttons & 2)) { end(e); return; }
+    if (!(e.buttons & 3)) { end(e); return; }
     if (!cast(e.clientX, e.clientY, plane, hit)) return;
     grab.sub(hit); camera.position.add(grab); controls.target.add(grab);   // grab - hit: shift that brings the point back
     camera.updateMatrixWorld(); grab.add(hit);                              // restore the grabbed world point
@@ -1018,7 +1019,9 @@ function createStage(host) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.09; controls.minDistance = 6; controls.maxDistance = 400;
   controls.minAzimuthAngle = -0.9; controls.maxAzimuthAngle = 0.9; controls.minPolarAngle = 0.75; controls.maxPolarAngle = 2.3;
-  controls.zoomSpeed = 3.2; controls.zoomToCursor = true; controls.rotateSpeed = 0.55; controls.screenSpacePanning = true;
+  controls.zoomSpeed = 3.2; controls.zoomToCursor = true; controls.screenSpacePanning = true;
+  // The architecture is a flat diagram: rotating it shows nothing new, so the view always faces it head-on.
+  controls.enableRotate = false; controls.touches.ONE = THREE.TOUCH.PAN;
   const fly = { on: false, T: new THREE.Vector3(), P: new THREE.Vector3() };
   controls.addEventListener('start', () => { fly.on = false; });
   installNavigation(host, renderer.domElement, camera, controls, () => { fly.on = false; });
@@ -1501,7 +1504,7 @@ function createStage(host) {
     const tan = Math.tan((camera.fov * Math.PI / 180) / 2);
     const d = Math.max(((y1 - y0) / 2) / tan * (H / fh), ((x1 - x0) / 2) / (tan * camera.aspect) * (W / fw)) * 1.03;
     const T = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, 0);
-    return { T, P: T.clone().add(new THREE.Vector3(0.09, 0.05, 1).normalize().multiplyScalar(d)) };
+    return { T, P: T.clone().add(new THREE.Vector3(0, 0, 1).multiplyScalar(d)) };
   }
   function focus(id, instant = false) {
     const g = goal(id); selected = id || null;
