@@ -8,6 +8,7 @@ over 1–30 seconds (10 s by default), showing every layer and the connections b
 
 ## Open it
 
+- **Online:** https://shyawn9.github.io/drc-reading-lab/ (nothing to install; share this link).
 - **Double-click `dist/drc-reading-lab.html`.** It runs in any modern browser. It needs an internet
   connection the first time, to load the Three.js 3D library.
 
