@@ -123,3 +123,20 @@ number. The scan adds no time. Criterion above .70 simulates reading "at leisure
 - **D10 — Cycle 1.** Features are clamped on cycle 1; letters first change on cycle 2, the orthographic
   lexicon on cycle 3 (p. 217). Implemented as synchronous updates from the previous cycle's state.
 - **D11 — Deadline.** Unnamed after 500 cycles → "no response".
+- **D12 — Layout by processing stage and by the paper's own groups** (user decision, 2026-12-02, shared with the
+  CDP+ lab). Tiers run top to bottom: *shared input* (visual feature units and letter units, read by both routes,
+  pp. 214–217); the two routes side by side, each a tinted, labelled frame: the *lexical route* (orthographic input
+  lexicon above phonological output lexicon, pp. 214–216) and the *sublexical route* (the rule system, pp. 216–217),
+  centred on the tier because one rule system does the whole conversion; then *where the routes meet*, the phoneme
+  system, where both routes' input is added together (p. 217). Boxes within a group sit close; groups are separated
+  by wider gaps. The two lexicons, previously side by side, are now stacked, and their one-to-one links run along
+  the outer (left) side.
+- **D13 — Colour by group.** Cyan = shared input; amber = lexical route; rose = sublexical route; coral (#ff8774, the
+  mix of amber and rose) = the phoneme system, where the two routes' input is summed; green only for the naming
+  criterion and named output (the phoneme system used to be green); violet = inhibition; mint = the body–rime
+  extension.
+- **D14 — Names shared across the series** (user decision, 2026-12-02). A component keeps the same name in every lab
+  unless the model changed it. DRC's names are the base. The rule system is called the *sublexical conversion
+  system*, a role name, with *grapheme–phoneme rules* as its subtitle; in CDP+ the same role is filled by a learned
+  network (subtitle *TLA network*). The route is called the *sublexical route* (the paper's GPC or nonlexical route;
+  the paper's terms stay in tooltips and in Table 1's parameter labels).

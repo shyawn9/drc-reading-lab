@@ -8,17 +8,40 @@ import { model, NPH, BLANK_PH, ipa, ipaStr, letterSym, phonSym, RULE_COL, TIER_N
 
 const PITCH = 1.3, slotX = p => (p - (NPOS - 1) / 2) * PITCH;
 const NROW = 5;
-// Layout follows Fig. 7: print at the top, lexical route on the left, GPC route on the right, phonemes below.
+// Layout (docs/SPEC.md D12–D14). Tiers run top to bottom in processing order, as in every lab of the series:
+//   1. shared input – visual feature units and letter units, read by both routes (pp. 214–217)
+//   2. the two routes side by side, each a framed group: the lexical route (orthographic input lexicon above
+//      phonological output lexicon, pp. 214–216) on the left, the sublexical route (grapheme–phoneme rules, pp. 216–217)
+//      on the right, centred on the same tier because one rule system does the whole conversion
+//   3. where the routes meet – the phoneme system, where both routes' input is added together (p. 217)
+// Names are shared across the series: a component keeps its name in every lab unless the model changed it (D14).
+const Y0 = 13.5;                      // world y of the top edge of the input group
 export const LAYOUT = {
-  feat: { x: 0, y: 11.45, w: 11.6, h: 2.3, title: 'Visual feature units', color: 'visual' },
-  let: { x: 0, y: 7.0, w: 11.6, h: 3.2, title: 'Letter units', color: 'visual' },
-  orth: { x: -14.5, y: 0, w: 9.6, h: 7.2, title: 'Orthographic input lexicon', color: 'lexical' },
-  phon: { x: -2.3, y: 0, w: 9.6, h: 7.2, title: 'Phonological output lexicon', color: 'lexical' },
-  gpc: { x: 11.8, y: 0, w: 15, h: 7.2, title: 'Grapheme–phoneme rule system', color: 'gpc' },
-  phm: { x: 0, y: -7.7, w: 11.6, h: 4.6, title: 'Phoneme system', color: 'ok' },
-  speech: { x: 10.6, y: -7.7, w: 6.6, h: 2.8, title: 'Speech', color: 'ok' },
-  sem: { x: -12.6, y: -7.4, w: 5.8, h: 2.4, title: 'Semantic system', color: 'faint', ghost: true },
+  feat: { x: 0, y: Y0 - 1.45, w: 11.6, h: 2.3, title: 'Visual feature units', color: 'visual' },
+  let: { x: 0, y: Y0 - 4.95, w: 11.6, h: 3.2, title: 'Letter units', color: 'visual' },
+  orth: { x: -13.4, y: Y0 - 11.25, w: 9.6, h: 5.7, title: 'Orthographic input lexicon', color: 'lexical' },
+  phon: { x: -13.4, y: Y0 - 17.75, w: 9.6, h: 5.7, title: 'Phonological output lexicon', color: 'lexical' },
+  gpc: { x: 15.3, y: Y0 - 14.5, w: 15, h: 7.2, title: 'Sublexical conversion system', sub: 'grapheme–phoneme rules', color: 'gpc' },
+  phm: { x: 0, y: Y0 - 23.5, w: 11.6, h: 4.6, title: 'Phoneme system', color: 'pool' },
+  speech: { x: 10.6, y: Y0 - 23.5, w: 6.6, h: 2.8, title: 'Speech', color: 'ok' },
+  sem: { x: -4.8, y: Y0 - 14.5, w: 5.4, h: 2.4, title: 'Semantic system', color: 'faint', ghost: true },
 };
+// The paper's own grouping of the components; each is drawn as a tinted frame with its label along the bottom edge.
+export const GROUPS = {
+  input: { members: ['feat', 'let'], color: 'visual', name: 'SHARED INPUT', detail: 'features and letters', page: 'pp. 214–217',
+    title: 'Shared input: visual feature units and letter units',
+    role: 'The printed string is clamped on the feature units, which drive the letter units. Both routes read the letter units: the lexical route through the orthographic input lexicon, the rule route by taking the most active letter in each position (pp. 214–217). So these two levels sit above both routes, in the colour of visual input.' },
+  lex: { members: ['orth', 'phon'], color: 'lexical', left: 2.0, name: 'LEXICAL ROUTE', detail: 'whole-word lexicons', page: 'pp. 214–216',
+    title: 'Lexical (non-semantic) route',
+    role: 'An orthographic input lexicon and a phonological output lexicon with one unit per known word, linked one-to-one and interactive, with feedback between levels (pp. 214–216). Both lexicons are drawn together in amber. CDP+ later keeps this route unchanged.' },
+  sub: { members: ['gpc'], color: 'gpc', name: 'SUBLEXICAL ROUTE', detail: 'the paper’s GPC route', page: 'pp. 216–217',
+    title: 'Sublexical route (the paper’s GPC or nonlexical route)',
+    role: 'A serial system of grapheme–phoneme correspondence rules: one more letter every 17 cycles, translated by trying rules in a fixed order (pp. 216–217). It assembles a pronunciation for any string, word or not. Drawn in rose. The series calls this component the sublexical conversion system; CDP+ replaces its rules with a learned network.' },
+  out: { members: ['phm'], color: 'pool', name: 'WHERE THE ROUTES MEET', detail: 'both routes added', page: 'p. 217',
+    title: 'Where the routes meet: the phoneme system',
+    role: 'Both routes send their input to the same phoneme units, where it is added together on every cycle and rival phonemes inhibit each other (p. 217). Its colour is the mix of the two route colours; each phoneme’s fill shows how much of its input is coming from each route.' },
+};
+const GPAD = 0.3, GBAND = 0.8;
 const vis = a => (a > 1e-4 ? Math.min(1, 0.3 + 0.7 * Math.sqrt(a)) : 0);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const leftGeo = new THREE.PlaneGeometry(1, 1); leftGeo.translate(0.5, 0, 0);
@@ -127,10 +150,29 @@ export function createStage(host) {
     const shadow = makePlate(L.w + 0.5, L.h + 0.5, { r: 0.45, color: '#04060b', opacity: 0.9 }); shadow.position.set(0.12, -0.14, -0.8); shadow.renderOrder = -1; g.add(shadow);
     const box = makeBox(L.w, L.h, { r: 0.32, border: 0.06, fill: L.ghost ? C.bg : C.panel, stroke: L.ghost ? C.faint : C.line, ro: 0.5 }); g.add(box);
     const title = makeLabel(L.title.toUpperCase(), { size: 0.4, weight: 700, align: 'left', color: L.ghost ? C.muted : C.text }); title.position.set(-L.w / 2 + 0.36, L.h / 2 - 0.5, 0.01); g.add(title);
+    // a subtitle names the model-specific mechanism when the component's shared name is a role (docs/SPEC.md D14)
+    if (L.sub) { const st = makeLabel(L.sub, { size: 0.3, weight: 500, align: 'left', color: C[L.color] }); st.position.set(-L.w / 2 + 0.36 + title.width() + 0.2, L.h / 2 - 0.5, 0.01); g.add(st); }
     const badge = makeLabel('', { size: 0.3, weight: 500, align: 'right', color: C.muted }); badge.position.set(L.w / 2 - 0.36, L.h / 2 - 0.5, 0.01); g.add(badge);
     const rule = new THREE.Mesh(new THREE.PlaneGeometry(L.w - 0.5, 0.025), flat('line')); rule.position.set(0, L.h / 2 - 0.94, 0.008); g.add(rule);
     addHit(g, L.w, L.h, 0, 0, { component: id }, 0.005);
-    comps[id] = { id, ...L, g, box, titleL: title, badge, act: 0, colorC: col(L.color), top: L.y + L.h / 2, bottom: L.y - L.h / 2 };
+    comps[id] = { id, ...L, g, box, titleL: title, badge, act: 0, colorC: col(L.color), top: L.y + L.h / 2, bottom: L.y - L.h / 2, left: L.x - L.w / 2, right: L.x + L.w / 2 };
+  }
+
+  // ---- groups: the paper's own units (shared input, lexical route, sublexical route, where the routes meet) ---------
+  const groups = {};
+  for (const [id, G] of Object.entries(GROUPS)) {
+    const m = G.members.map(k => comps[k]);
+    const x0 = Math.min(...m.map(c => c.left)) - GPAD - (G.left || 0), x1 = Math.max(...m.map(c => c.right)) + GPAD;
+    const y1 = Math.max(...m.map(c => c.top)) + GPAD, y0 = Math.min(...m.map(c => c.bottom)) - GPAD - GBAND;
+    const w = x1 - x0, h = y1 - y0, gc = col(G.color);
+    const frame = makeBox(w, h, { r: 0.55, border: 0.05, fill: TMP.copy(col('bg')).lerp(gc, 0.06).getStyle(), stroke: TMP.copy(col('bg')).lerp(gc, 0.45).getStyle(), ro: -3 });
+    frame.position.set((x0 + x1) / 2, (y0 + y1) / 2, -1.2); frame.border.renderOrder = -3; frame.fill.renderOrder = -2.9; scene.add(frame);
+    const ly = y0 + GBAND / 2 + 0.04;
+    const name = makeLabel(G.name, { size: 0.44, weight: 700, color: C[G.color], align: 'left' }); name.position.set(x0 + 0.32, ly, 0.02); scene.add(name);
+    const det = makeLabel(`· ${G.detail} · ${G.page}`, { size: 0.33, weight: 500, color: C.muted, align: 'left' }); det.position.set(x0 + 0.32 + name.width() + 0.14, ly, 0.02); scene.add(det);
+    const room = w - 0.64 - name.width() - 0.14; if (det.width() > room) det.setScale(room / det.width());   // the label never runs past its frame
+    addHit(scene, name.width() + det.width() + 0.5, GBAND, x0 + 0.32 + (name.width() + det.width() + 0.14) / 2, ly, { group: id }, 0.04);
+    groups[id] = { ...G, x0, x1, y0, y1, frame };
   }
 
   // ---- 1. visual feature units -------------------------------------------------------------------
@@ -169,20 +211,20 @@ export function createStage(host) {
     const g = comp.g, rows = [];
     const sub = fine(makeLabel('', { size: 0.25, weight: 500, color: C.muted, align: 'left' })); sub.position.set(-comp.w / 2 + 0.36, comp.h / 2 - 1.32, 0.01); g.add(sub);
     comp.badge.position.y = comp.h / 2 - 1.32;   // the title is long, so the onset note goes on the line below it
-    const rowY = i => comp.h / 2 - 2.1 - i * 0.92;
+    const rowY = i => comp.h / 2 - 1.95 - i * 0.72;
     const cx0 = -comp.w / 2 + 0.66, bx = cx0 + 7 * 0.66 + 0.5;
     for (let i = 0; i < NROW; i++) {
       const rg = new THREE.Group(); rg.position.set(0, rowY(i), 0.01); g.add(rg);
       const cells = [];
-      for (let k = 0; k < NPOS; k++) { const t = new Tile({ w: 0.6, h: 0.64, size: 0.38, font: kind === 'orth' ? 'mono' : 'ipa', r: 0.08, color: C.lexical }); t.group.position.set(cx0 + k * 0.66, 0, 0); rg.add(t.group); cells.push(t); }
+      for (let k = 0; k < NPOS; k++) { const t = new Tile({ w: 0.6, h: 0.6, size: 0.42, font: kind === 'orth' ? 'mono' : 'ipa', r: 0.08, color: C.lexical }); t.group.position.set(cx0 + k * 0.66, 0, 0); rg.add(t.group); cells.push(t); }
       const barBg = new THREE.Mesh(leftGeo, flat('bg')); barBg.scale.set(2.2, 0.34, 1); barBg.position.set(bx, 0, 0); rg.add(barBg);
       const bar = new THREE.Mesh(leftGeo, flat('lexical')); bar.scale.set(0.001, 0.34, 1); bar.position.set(bx, 0, 0.004); rg.add(bar);
-      const val = makeLabel('', { size: 0.34, font: 'mono', weight: 500, align: 'left', color: C.muted }); val.position.set(bx + 2.32, 0, 0.01); rg.add(val);
-      const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.7), flat('text', 0)); mark.position.set(-comp.w / 2 + 0.2, 0, 0); rg.add(mark);
-      addHit(rg, comp.w - 0.3, 0.84, 0, 0, { unit: { type: kind, row: i } });
+      const val = makeLabel('', { size: 0.4, font: 'mono', weight: 500, align: 'left', color: C.muted }); val.position.set(bx + 2.3, 0, 0.01); rg.add(val);
+      const mark = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.6), flat('text', 0)); mark.position.set(-comp.w / 2 + 0.2, 0, 0); rg.add(mark);
+      addHit(rg, comp.w - 0.3, 0.66, 0, 0, { unit: { type: kind, row: i } });
       rows.push({ g: rg, cells, bar, val, mark, y: rowY(i), unit: -1 });
     }
-    const my = -comp.h / 2 + 0.42;
+    const my = -comp.h / 2 + 0.36;
     const mLabel = fine(makeLabel(`competition: every unit inhibits every other (−${kind === 'orth' ? TABLE1.orthOrthInh : TABLE1.phonPhonInh})`, { size: 0.23, weight: 500, color: C.inhib, align: 'left' }));
     mLabel.position.set(-comp.w / 2 + 0.36, my, 0.01); g.add(mLabel);
     const mBg = new THREE.Mesh(leftGeo, flat('bg')); mBg.scale.set(1.9, 0.18, 1); mBg.position.set(comp.w / 2 - 2.25, my, 0.01); g.add(mBg);
@@ -270,9 +312,8 @@ export function createStage(host) {
     const s = comps.sem.g;
     const a = makeLabel('not implemented', { size: 0.27, weight: 600, color: C.muted }); a.position.set(0, -0.2, 0.01); s.add(a);
     const b = makeLabel('in the 2001 model', { size: 0.27, weight: 600, color: C.muted }); b.position.set(0, -0.62, 0.01); s.add(b);
-    for (const tx of [comps.orth.x + 1.5, comps.phon.x - 3.6]) {
-      const pts = [new THREE.Vector3(tx < comps.sem.x ? comps.sem.x - 1.4 : comps.sem.x + 1.4, comps.sem.top, 0), new THREE.Vector3(tx, comps.orth.bottom, 0)];
-      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: col('faint'), dashSize: 0.22, gapSize: 0.2 })); ln.computeLineDistances(); scene.add(ln);
+    for (const [x1, y1, x2, y2] of [[comps.sem.left, comps.sem.y + 0.5, comps.orth.right, comps.orth.bottom + 0.6], [comps.sem.left, comps.sem.y - 0.5, comps.phon.right, comps.phon.top - 0.4]]) {
+      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, 0), new THREE.Vector3(x2, y2, 0)]), new THREE.LineDashedMaterial({ color: col('faint'), dashSize: 0.22, gapSize: 0.2 })); ln.computeLineDistances(); scene.add(ln);
     }
   }
 
@@ -282,26 +323,37 @@ export function createStage(host) {
     // id, from comp/side/x, to comp/side/x, kind, colour, weight chip, lesion group
     ['FLe', 'feat', 'bottom', -0.7, 'let', 'top', -0.7, 'exc', 'visual', '+.005', null, 'Features → letters (excitation)', 'Each feature unit excites every letter that has that feature (.005). One direction only: letters never feed back to features.'],
     ['FLi', 'feat', 'bottom', 0.7, 'let', 'top', 0.7, 'inh', 'inhib', '−.15', null, 'Features → letters (inhibition)', 'Each feature unit inhibits every letter that lacks that feature (.15), which is why only the right letter survives.'],
-    ['LOe', 'let', 'bottom', -4.9, 'orth', 'top', 2.6, 'exc', 'lexical', '+.07', 'lex', 'Letters → orthographic lexicon (excitation)', 'A letter in position N excites every word that has that letter in position N (.07).'],
-    ['LOi', 'let', 'bottom', -4.1, 'orth', 'top', 3.4, 'inh', 'inhib', '−.435', 'lex', 'Letters → orthographic lexicon (inhibition)', 'The same letter inhibits every word that does not have it in that position (.435). One wrong letter outweighs six right ones.'],
-    ['OLe', 'orth', 'top', 4.2, 'let', 'bottom', -3.3, 'exc', 'lexical', '+.30', null, 'Orthographic lexicon → letters (feedback)', 'Active words feed excitation back to their own letters (.30). This is the interactive part of interactive activation.'],
-    ['LG', 'let', 'bottom', 4.6, 'gpc', 'top', -3.4, 'exc', 'gpc', '1 letter / 17 cycles', 'gpc', 'Letters → GPC route', 'The GPC route reads the most active letter in each position, but only one more position every 17 cycles, starting at cycle 10. Feed-forward only.'],
-    ['PPh', 'phon', 'bottom', 1.4, 'phm', 'top', -1.0, 'exc', 'lexical', '+.14', 'lex', 'Phonological lexicon → phonemes', 'An active pronunciation excites each of its phonemes in the right position (.14), all positions in parallel. No inhibition on this pathway in Table 1.'],
-    ['PhPe', 'phm', 'top', -2.2, 'phon', 'bottom', 0.3, 'exc', 'lexical', '+.04', null, 'Phonemes → phonological lexicon (excitation)', 'Active phonemes feed back to every pronunciation that contains them in that position (.04).'],
-    ['PhPi', 'phm', 'top', -3.2, 'phon', 'bottom', -0.6, 'inh', 'inhib', '−.16', null, 'Phonemes → phonological lexicon (inhibition)', 'Active phonemes inhibit every pronunciation that does not contain them in that position (.16). This is how GPC output can push the lexicon around.'],
-    ['GPh', 'gpc', 'bottom', -5.2, 'phm', 'top', 4.4, 'exc', 'gpc', '+.055', 'gpc', 'GPC route → phonemes', 'Each assembled phoneme is excited by .055 × the mean activation of the letters it came from, on every cycle. It adds to whatever the lexical route is sending.'],
+    ['LOe', 'let', 'left', 0.5, 'orth', 'top', 3.4, 'exc', 'lexical', '+.07', 'lex', 'Letters → orthographic input lexicon (excitation)', 'A letter in position N excites every word that has that letter in position N (.07).'],
+    ['LOi', 'let', 'left', -0.3, 'orth', 'top', 4.0, 'inh', 'inhib', '−.435', 'lex', 'Letters → orthographic input lexicon (inhibition)', 'The same letter inhibits every word that does not have it in that position (.435). One wrong letter outweighs six right ones.'],
+    ['OLe', 'orth', 'top', 4.55, 'let', 'left', -1.1, 'exc', 'lexical', '+.30', null, 'Orthographic input lexicon → letters (feedback)', 'Active words feed excitation back to their own letters (.30). This is the interactive part of interactive activation.'],
+    ['LG', 'let', 'right', 0.4, 'gpc', 'top', -1.95, 'exc', 'gpc', '1 letter / 17 cycles', 'gpc', 'Letters → sublexical conversion system', 'The sublexical route reads the most active letter in each position, but only one more position every 17 cycles, starting at cycle 10. Feed-forward only.'],
+    ['PPh', 'phon', 'right', 0.6, 'phm', 'top', -2.4, 'exc', 'lexical', '+.14', 'lex', 'Phonological output lexicon → phonemes', 'An active pronunciation excites each of its phonemes in the right position (.14), all positions in parallel. No inhibition on this pathway in Table 1.'],
+    ['PhPe', 'phm', 'top', -3.4, 'phon', 'right', -0.2, 'exc', 'lexical', '+.04', null, 'Phonemes → phonological output lexicon (excitation)', 'Active phonemes feed back to every pronunciation that contains them in that position (.04).'],
+    ['PhPi', 'phm', 'top', -4.4, 'phon', 'right', -1.0, 'inh', 'inhib', '−.16', null, 'Phonemes → phonological output lexicon (inhibition)', 'Active phonemes inhibit every pronunciation that does not contain them in that position (.16). This is how GPC output can push the lexicon around.'],
+    ['GPh', 'gpc', 'bottom', -5.2, 'phm', 'top', 3.4, 'exc', 'gpc', '+.055', 'gpc', 'Sublexical conversion system → phonemes', 'Each assembled phoneme is excited by .055 × the mean activation of the letters it came from, on every cycle. It adds to whatever the lexical route is sending.'],
   ];
   const chips = {};
+  const anchor = (id, side, off) => {
+    const c = comps[id];
+    if (side === 'top') return [new THREE.Vector3(c.x + off, c.top, 0.03), new THREE.Vector3(0, 1, 0)];
+    if (side === 'bottom') return [new THREE.Vector3(c.x + off, c.bottom, 0.03), new THREE.Vector3(0, -1, 0)];
+    if (side === 'left') return [new THREE.Vector3(c.left, c.y + off, 0.03), new THREE.Vector3(-1, 0, 0)];
+    return [new THREE.Vector3(c.right, c.y + off, 0.03), new THREE.Vector3(1, 0, 0)];
+  };
+  // weight chips: curved pathways get their chip beside the end where the pathway still runs level, outside every group frame
+  const CHIP_AT = { LOe: 'a-left', LOi: 'a-left', OLe: 'b-left', LG: 'a-right', PPh: 'a-right', PhPe: 'b-right', PhPi: 'b-right' };
   for (const [id, fc, fs, fx, tc, ts, tx, kind, color, weight, lesion, title, role] of PATHS) {
-    const A = comps[fc], B = comps[tc];
-    const a = new THREE.Vector3(A.x + fx, fs === 'top' ? A.top : A.bottom, 0.03), b = new THREE.Vector3(B.x + tx, ts === 'top' ? B.top : B.bottom, 0.03);
-    const dy = b.y - a.y, k = Math.abs(dy) * 0.5;
+    const [a, da] = anchor(fc, fs, fx), [b, db] = anchor(tc, ts, tx);
+    const dy = b.y - a.y, k = Math.max(0.9, 0.45 * Math.max(Math.abs(b.x - a.x), Math.abs(dy)));
     const p = new Pipe(scene, { kind, color, radius: 0.055 });
-    p.setEnds(a, b, new THREE.Vector3(0, Math.sign(dy) * k, 0.35), new THREE.Vector3(0, -Math.sign(dy) * k, 0.35));
+    p.setEnds(a, b, da.clone().multiplyScalar(k).setZ(0.35), db.clone().multiplyScalar(k).setZ(0.35));
     p.lesion = lesion; p.info = { title, role }; pipes[id] = p;
-    const chip = makeLabel(weight, { size: 0.32, font: 'mono', weight: 600, color: C[color], align: 'left' });
-    p.point(0.5, V); chip.position.set(V.x + 0.2, V.y + (Math.abs(b.x - a.x) > 2 ? 0.28 : 0), 0.45); scene.add(chip); chips[id] = chip;
-    addHit(scene, Math.abs(b.x - a.x) + 0.6, Math.abs(dy) + 0.2, (a.x + b.x) / 2, (a.y + b.y) / 2, { pipe: id }, 0.2);
+    const at = CHIP_AT[id], chip = makeLabel(weight, { size: 0.36, font: 'mono', weight: 600, color: C[color], align: at && at.endsWith('left') ? 'right' : 'left' });
+    p.point(0.5, V);
+    if (at) { const e = at[0] === 'a' ? a : b; chip.position.set(e.x + (at.endsWith('left') ? -0.48 : 0.48), e.y + 0.27, 0.45); }
+    else chip.position.set(V.x + 0.2, V.y, 0.45);
+    scene.add(chip); chips[id] = chip;
+    addHit(scene, Math.abs(b.x - a.x) + 0.6, Math.abs(dy) + 0.5, (a.x + b.x) / 2, (a.y + b.y) / 2, { pipe: id }, 0.2);
   }
   { // phonemes → speech
     const p = new Pipe(scene, { kind: 'exc', color: 'ok', radius: 0.055 });
@@ -311,11 +363,11 @@ export function createStage(host) {
   // one-to-one links between a spelling and its pronunciation (orthographic ↔ phonological), both ways
   const links = [];
   for (let i = 0; i < NROW + 2; i++) links.push({ down: new Pipe(scene, { kind: 'exc', color: 'lexical', radius: 0.036 }), up: new Pipe(scene, { kind: 'exc', color: 'lexical', radius: 0.036 }) });
-  const gapX = (comps.orth.x + comps.orth.w / 2 + comps.phon.x - comps.phon.w / 2) / 2;
-  const linkChip = makeLabel('+.20 each way', { size: 0.32, font: 'mono', weight: 600, color: C.lexical });
-  linkChip.position.set(gapX, comps.orth.top + 0.32, 0.45); scene.add(linkChip);
-  addHit(scene, 2.6, comps.orth.h, gapX, comps.orth.y, { pipe: 'OP' }, 0.2);
-  pipes.OP = { info: { title: 'Orthographic ↔ phonological lexicon', role: 'Each spelling is linked one-to-one with its pronunciation, with excitation in both directions (.20 each way) and no inhibition. Homophones share a phonological unit; homographs have two.' } };
+  const lexGap = (comps.orth.bottom + comps.phon.top) / 2;
+  const linkChip = makeLabel('+.20 each way', { size: 0.32, font: 'mono', weight: 600, color: C.lexical, align: 'left' });
+  linkChip.position.set(comps.orth.left + 0.4, lexGap, 0.45); scene.add(linkChip);
+  addHit(scene, 2.6, comps.orth.top - comps.phon.bottom, comps.orth.left - 1.2, (comps.orth.top + comps.phon.bottom) / 2, { pipe: 'OP' }, 0.2);
+  pipes.OP = { info: { title: 'Orthographic ↔ phonological output lexicon', role: 'Each spelling is linked one-to-one with its pronunciation, with excitation in both directions (.20 each way) and no inhibition. Homophones share a phonological unit; homographs have two.' } };
 
   scene.traverse(o => { if ((o.isMesh || o.isLine) && o.renderOrder === 0) o.renderOrder = 3; });
 
@@ -385,9 +437,9 @@ export function createStage(host) {
       for (const u of model.o2p[ro.unit]) {
         const j = phonLex.cands.indexOf(u); if (j < 0 || li >= links.length) continue;
         const rp = phonLex.rows[j], lk = links[li];
-        const ax = comps.orth.x + comps.orth.w / 2, ay = comps.orth.y + ro.y, bx = comps.phon.x - comps.phon.w / 2, by = comps.phon.y + rp.y;
-        lk.down.setEnds(V.set(ax, ay + 0.13, 0.03).clone(), new THREE.Vector3(bx, by + 0.13, 0.03), new THREE.Vector3(1.1, 0, 0.25), new THREE.Vector3(-1.1, 0, 0.25));
-        lk.up.setEnds(new THREE.Vector3(bx, by - 0.13, 0.03), new THREE.Vector3(ax, ay - 0.13, 0.03), new THREE.Vector3(-1.1, 0, 0.25), new THREE.Vector3(1.1, 0, 0.25));
+        const x = comps.orth.left, ay = comps.orth.y + ro.y, by = comps.phon.y + rp.y, bulge = 0.9 + 0.18 * li;
+        lk.down.setEnds(new THREE.Vector3(x, ay + 0.12, 0.03), new THREE.Vector3(x, by - 0.12, 0.03), new THREE.Vector3(-bulge, 0, 0.25), new THREE.Vector3(-bulge, 0, 0.25));
+        lk.up.setEnds(new THREE.Vector3(x, by + 0.12, 0.03), new THREE.Vector3(x, ay - 0.12, 0.03), new THREE.Vector3(-bulge - 0.5, 0, 0.25), new THREE.Vector3(-bulge - 0.5, 0, 0.25));
         lk.down.setVisible(true); lk.up.setVisible(true);
         lk.down.update(vis(buf.orth[ro.unit]), frac, beadMix, flowMix, time); lk.up.update(vis(buf.phon[u]), frac, beadMix, flowMix, time);
         li++;
@@ -453,7 +505,7 @@ export function createStage(host) {
       if (on) cm.badge.setText(cyc >= on.active && on.active > 0 ? `input from cycle ${on.input} · active from ${on.active}` : cyc >= on.input && on.input > 0 ? `input from cycle ${on.input} · not yet active` : on.note && cyc < on.input ? on.note : '');
     }
     comps.feat.badge.setText(clamped ? 'clamped on cycle 1' : '');
-    comps.gpc.badge.setText(!opts.gpcRoute ? 'route switched off' : cyc >= P.gpcOnset ? `nonlexical route · running since cycle ${P.gpcOnset}` : `nonlexical route · waits until cycle ${P.gpcOnset}`);
+    comps.gpc.badge.setText(!opts.gpcRoute ? 'route switched off' : cyc >= P.gpcOnset ? `since cycle ${P.gpcOnset}` : `waits until cycle ${P.gpcOnset}`);
 
     // pixels per world unit at the diagram plane decides whether the small captions are readable
     const ppu = size.h / (2 * camera.position.distanceTo(controls.target) * Math.tan((camera.fov * Math.PI / 180) / 2));
@@ -581,9 +633,10 @@ export function createStage(host) {
   // ---- camera ----------------------------------------------------------------------------------------
   let insets = { left: 0, right: 0, top: 0, bottom: 0 }, size = { w: 1, h: 1 };
   function bounds(id) {
-    if (id && comps[id]) { const c = comps[id]; return [c.x - c.w / 2 - 0.8, c.x + c.w / 2 + 0.8, c.y - c.h / 2 - 0.8, c.y + c.h / 2 + 0.8]; }
+    if (id && comps[id]) { const c = comps[id]; return [c.left - 0.8, c.right + 0.8, c.bottom - 0.8, c.top + 0.8]; }
     let b = [1e9, -1e9, 1e9, -1e9];
-    for (const c of Object.values(comps)) b = [Math.min(b[0], c.x - c.w / 2), Math.max(b[1], c.x + c.w / 2), Math.min(b[2], c.y - c.h / 2), Math.max(b[3], c.y + c.h / 2)];
+    for (const c of Object.values(comps)) b = [Math.min(b[0], c.left), Math.max(b[1], c.right), Math.min(b[2], c.bottom), Math.max(b[3], c.top)];
+    for (const G of Object.values(groups)) b = [Math.min(b[0], G.x0), Math.max(b[1], G.x1), Math.min(b[2], G.y0), Math.max(b[3], G.y1)];
     return [b[0] - 0.4, b[1] + 0.4, b[2] - 0.4, b[3] + 0.4];
   }
   function goal(id) {
@@ -611,8 +664,8 @@ export function createStage(host) {
     mouse.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(mouse, camera);
     const hs = ray.intersectObjects(hits, false).filter(h => { let o = h.object; while (o) { if (o.visible === false) return false; o = o.parent; } return true; });
-    const u = hs.find(h => h.object.userData.unit), p = hs.find(h => h.object.userData.pipe), c = hs.find(h => h.object.userData.component);
-    return { unit: u ? u.object.userData.unit : null, pipe: p ? p.object.userData.pipe : null, component: c ? c.object.userData.component : null };
+    const u = hs.find(h => h.object.userData.unit), p = hs.find(h => h.object.userData.pipe), c = hs.find(h => h.object.userData.component), gh = hs.find(h => h.object.userData.group);
+    return { unit: u ? u.object.userData.unit : null, pipe: p ? p.object.userData.pipe : null, component: c ? c.object.userData.component : null, group: gh ? gh.object.userData.group : null };
   }
   // resolve a picked unit to the model unit it currently shows
   function resolve(u) {

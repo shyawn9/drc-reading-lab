@@ -2,7 +2,7 @@
 // Every value shown is read from the engine's recorded frames (src/drc.js); nothing is scripted.
 import { TABLE1, RULE_CATEGORIES, NPOS, NLET, NFEAT } from './drc.js';
 import { model, NPH, BLANK_PH, ipa, ipaStr, letterSym, phonSym, RULE_COL, TIER_NAME, POS_NAME, argmax } from './common.js';
-import { createStage } from './stage.js';
+import { createStage, GROUPS } from './stage.js';
 import { refreshLabels } from './ui3d.js';
 
 const EXAMPLES = [
@@ -26,15 +26,15 @@ const INFO = {
   feat: { title: 'Visual feature units', src: 'pp. 213–215',
     role: 'Eight position-specific sets of 14 feature-present and 14 feature-absent units. The printed string is clamped here on cycle 1. Features only send activation forward: each excites the letters that have it (.005) and inhibits the letters that lack it (.15). An empty position turns on all its feature-absent units, which drives the blank letter.' },
   let: { title: 'Letter units', src: 'pp. 214–215',
-    role: 'Eight sets of 27 units (26 letters + blank), shared by both routes. Each tile shows the strongest letter in that position; the small tiles below are its rivals, which share features with it and die away. Letters excite words that contain them in that position (.07), inhibit all other words (.435), and are read by the GPC route.' },
+    role: 'Eight sets of 27 units (26 letters + blank), shared by both routes. Each tile shows the strongest letter in that position; the small tiles below are its rivals, which share features with it and die away. Letters excite words that contain them in that position (.07), inhibit all other words (.435), and are read by the sublexical route.' },
   orth: { title: 'Orthographic input lexicon', src: 'pp. 214–216, Eqs. 6–7',
     role: 'One unit for every known spelling. The cells of each candidate show which letter positions currently excite it (amber) and which inhibit it (violet). Every unit also inhibits every other (.06), and each has a resting bias from its frequency, so common words rise faster. An active spelling excites its pronunciation (.20) and feeds its letters back (.30).' },
   phon: { title: 'Phonological output lexicon', src: 'pp. 214–216',
     role: 'One unit for every known pronunciation, linked one-to-one with its spelling. It starts rising one cycle after its spelling does and feeds activation back up (.20). It excites its phonemes in every position at once (.14). Its cells show which phoneme positions currently support it (amber, .04) or oppose it (violet, .16).' },
-  gpc: { title: 'Grapheme–phoneme rule system (GPC route)', src: 'pp. 216–217',
-    role: 'The nonlexical route. It works serially: the first letter becomes available on cycle 10, and one more every 17 cycles. Each time, the letters so far are re-parsed into graphemes by trying rules in a fixed order (multi-letter, context-sensitive, two-letter, x, single-letter), then output rules adjust the phoneme string. Every phoneme is excited by .055 × the mean activation of its letters on every cycle.' },
+  gpc: { title: 'Sublexical conversion system (grapheme–phoneme rules)', src: 'pp. 216–217',
+    role: 'The sublexical (in the paper, nonlexical or GPC) route. It works serially: the first letter becomes available on cycle 10, and one more every 17 cycles. Each time, the letters so far are re-parsed into graphemes by trying rules in a fixed order (multi-letter, context-sensitive, two-letter, x, single-letter), then output rules adjust the phoneme string. Every phoneme is excited by .055 × the mean activation of its letters on every cycle.' },
   phm: { title: 'Phoneme system', src: 'pp. 214–218',
-    role: 'Eight sets of phoneme units plus a blank. Each bucket shows the strongest phoneme in that position filling toward the criterion line; its colour shows which route is feeding it (amber lexical, rose GPC). When the routes disagree, the rival phoneme appears beside it and the two inhibit each other (.15). The two routes add up in the same units: this is not a horse race.' },
+    role: 'Where the two routes meet, drawn in the mix of their two colours. Eight sets of phoneme units plus a blank. Each bucket shows the strongest phoneme in that position filling toward the criterion line; its colour shows which route is feeding it (amber lexical, rose GPC). When the routes disagree, the rival phoneme appears beside it and the two inhibit each other (.15). The two routes add up in the same units: this is not a horse race.' },
   speech: { title: 'Speech (naming)', src: 'pp. 217–218',
     role: 'After every cycle the phoneme sets are scanned left to right. The string is named when the first set won by the blank has it above the criterion and the winner of every earlier set is above the criterion too. The naming latency is that cycle number.' },
   sem: { title: 'Semantic system', src: 'p. 217',
@@ -117,24 +117,24 @@ function deriveEvents(sim, onsets) {
   const push = (t, kind, text, key = false, focus) => ev.push({ t, kind, text, key, focus: focus === undefined ? EVENT_FOCUS[kind] : focus });
   push(1, 'visual', `“${w}” is clamped onto the visual feature units.`, true, 'feat');
   push(2, 'visual', 'One cycle later the features reach the letter units. The right letter in each position starts to rise; look-alike rivals rise briefly, then lose.', true, 'let');
-  if (sim.options.lexicalRoute) push(3, 'lex', 'Letters now reach the orthographic lexicon. Nothing waits for letters to finish: the cascade has begun. Words are still held down by inhibition and their frequency bias.', true, 'orth');
+  if (sim.options.lexicalRoute) push(3, 'lex', 'Letters now reach the orthographic input lexicon. Nothing waits for letters to finish: the cascade has begun. Words are still held down by inhibition and their frequency bias.', true, 'orth');
   let lastO = -1, lastP = -1, nO = 0, nP = 0, lastGpc = null, firstCrit = true, firstConflict = true;
   const conflictSeen = new Set(), critSeen = new Set();
   const finalNaming = F.length ? model.checkNaming(F[F.length - 1].phonemes, 0) : { set: -1 };
   const lastSet = sim.result.named ? sim.result.pronunciation.length : Math.max(0, finalNaming.set);
   for (const f of F) {
     const [o, ov] = argmax(f.orth, 0, model.W);
-    if (f.t === onsets.orth.active && ov > 0) { push(f.t, 'lex', `The orthographic lexicon first responds: ${model.orthWords[o].toUpperCase()} becomes active while the letters are still rising.`, true, 'orth'); lastO = o; }
-    else if (ov > 0.08 && o !== lastO && nO < 4) { push(f.t, 'lex', `Orthographic lexicon: ${model.orthWords[o].toUpperCase()} takes the lead (${ov.toFixed(2)}).`); lastO = o; nO++; }
+    if (f.t === onsets.orth.active && ov > 0) { push(f.t, 'lex', `The orthographic input lexicon first responds: ${model.orthWords[o].toUpperCase()} becomes active while the letters are still rising.`, true, 'orth'); lastO = o; }
+    else if (ov > 0.08 && o !== lastO && nO < 4) { push(f.t, 'lex', `Orthographic input lexicon: ${model.orthWords[o].toUpperCase()} takes the lead (${ov.toFixed(2)}).`); lastO = o; nO++; }
     const [u, uv] = argmax(f.phon, 0, model.U);
     if (f.t === onsets.phon.active && uv > 0) { push(f.t, 'lex', `One step further down the lexical route: the pronunciation /${ipaStr(model.phonForms[u])}/ starts to rise, and begins feeding back to its spelling.`, true, 'phon'); lastP = u; }
-    else if (uv > 0.08 && u !== lastP && nP < 4) { push(f.t, 'lex', `Phonological lexicon: /${ipaStr(model.phonForms[u])}/ takes the lead (${uv.toFixed(2)}).`, false, 'phon'); lastP = u; nP++; }
+    else if (uv > 0.08 && u !== lastP && nP < 4) { push(f.t, 'lex', `Phonological output lexicon: /${ipaStr(model.phonForms[u])}/ takes the lead (${uv.toFixed(2)}).`, false, 'phon'); lastP = u; nP++; }
     const g = f.gpc;
     if (g && sim.options.gpcRoute && (!lastGpc || g.letters.length !== lastGpc.letters.length || g.terminator !== lastGpc.terminator)) {
       const ph = g.slots.filter(s => !s.blank).map(s => ipa(s.sym)).join('');
-      if (!lastGpc) push(f.t, 'gpc', `The GPC route starts: it takes the first letter, “${g.letters}”, and sends /${ph}/ to the phoneme system.`, true);
-      else if (g.terminator) push(f.t, 'gpc', `GPC route reaches the end of the string: “${g.letters}” → /${ph}/, plus the blank that marks the end of the word.`, true);
-      else push(f.t, 'gpc', `GPC route takes letter ${g.letters.length}: “${g.letters}” → /${ph}/.`, true);
+      if (!lastGpc) push(f.t, 'gpc', `The sublexical route starts: it takes the first letter, “${g.letters}”, and sends /${ph}/ to the phoneme system.`, true);
+      else if (g.terminator) push(f.t, 'gpc', `Sublexical route reaches the end of the string: “${g.letters}” → /${ph}/, plus the blank that marks the end of the word.`, true);
+      else push(f.t, 'gpc', `Sublexical route takes letter ${g.letters.length}: “${g.letters}” → /${ph}/.`, true);
       if (lastGpc) {
         const nPrev = lastGpc.slots.filter(s => !s.blank).length;
         for (let i = 0; i < Math.min(g.slots.length, nPrev); i++) {
@@ -152,7 +152,7 @@ function deriveEvents(sim, onsets) {
     for (let p = 0; p < NPOS; p++) {
       if (conflictSeen.has(p)) continue;
       const [lb, lv] = argmax(f.lexIn, p * NPH, NPH), [gb, gv] = argmax(f.gpcIn, p * NPH, NPH);
-      if (lv > 0.002 && gv > 0.002 && lb !== gb) { conflictSeen.add(p); push(f.t, 'conflict', `The routes disagree in phoneme set ${p + 1}: the lexical route sends /${phonSym(lb)}/, the GPC route sends /${phonSym(gb)}/. The two phonemes inhibit each other.`, firstConflict); firstConflict = false; }
+      if (lv > 0.002 && gv > 0.002 && lb !== gb) { conflictSeen.add(p); push(f.t, 'conflict', `The routes disagree in phoneme set ${p + 1}: the lexical route sends /${phonSym(lb)}/, the sublexical route sends /${phonSym(gb)}/. The two phonemes inhibit each other.`, firstConflict); firstConflict = false; }
     }
     for (let p = 0; p <= lastSet; p++) {
       if (critSeen.has(p)) continue;
@@ -164,7 +164,7 @@ function deriveEvents(sim, onsets) {
     const lg = F.length ? F[F.length - 1].gpc : null, short = sim.options.gpcRoute && !(lg && lg.terminator);
     const seen = lg ? lg.letters.length : 0;
     push(sim.result.cycle, 'named', `Every set up to the blank is above the criterion: named /${ipaStr(sim.result.pronunciation)}/ after ${sim.result.cycle} cycles.`
-      + (short ? ` The GPC route stops here too: it had received only ${seen} of ${w.length} letters${seen < w.length ? ` and never saw “${w.slice(seen)}”` : ''}. One letter every 17 cycles is too slow to keep up with the lexical route on a known word.` : ''), true, null);
+      + (short ? ` The sublexical route stops here too: it had received only ${seen} of ${w.length} letters${seen < w.length ? ` and never saw “${w.slice(seen)}”` : ''}. One letter every 17 cycles is too slow to keep up with the lexical route on a known word.` : ''), true, null);
   }
   else push(sim.result.cycle, 'named', `No response within ${sim.result.cycle} cycles.`, true, null);
   const order = { visual: 0, lex: 1, gpc: 2, ext: 2, conflict: 3, crit: 4, named: 5 };
@@ -355,7 +355,7 @@ function inputsOf(u, k) {
   } else if (u.type === 'phon') {
     let exc = 0, inh = 0; for (let p = 0; p < NPOS; p++) { let s = 0; for (let l = 0; l < NPH; l++) s += f.phonemes[p * NPH + l]; const a = f.phonemes[p * NPH + model.phonPh[u.id * NPOS + p]]; exc += a; inh += s - a; }
     let fo = 0; for (const x of model.p2o[u.id]) fo += f.orth[x];
-    add('From its spelling (orthographic lexicon)', P.orthPhonExc * fo, 'exc'); add('Phonemes that match (feedback)', P.phonemePhonExc * exc, 'exc'); add('Phonemes that do not match', -P.phonemePhonInh * inh, 'inh');
+    add('From its spelling (orthographic input lexicon)', P.orthPhonExc * fo, 'exc'); add('Phonemes that match (feedback)', P.phonemePhonExc * exc, 'exc'); add('Phonemes that do not match', -P.phonemePhonInh * inh, 'inh');
     add('Competition from other pronunciations', -P.phonPhonInh * (state.run.phonSum[k] - f.phon[u.id]), 'inh'); add('Frequency bias (constant)', model.phonLogF[u.id] * P.frequencyScale, 'inh');
   } else if (u.type === 'letter') {
     let match = 0; const fin = model.letterFeat[state.sim.inputLetters[u.p]], fl = model.letterFeat[u.id]; for (let i = 0; i < NFEAT; i++) if (fin[i] === fl[i]) match++;
@@ -364,7 +364,7 @@ function inputsOf(u, k) {
     add('Feedback from words containing it here', P.orthLetterExc * fb, 'exc');
   } else if (u.type === 'phoneme') {
     const nx = frameAt(Math.min(k + 1, state.N)), i = u.p * NPH + u.id; let s = 0; for (let l = 0; l < NPH; l++) s += f.phonemes[u.p * NPH + l];
-    add('Lexical route (phonological lexicon)', nx.lexIn[i], 'exc'); add('GPC route', nx.gpcIn[i], 'gpc'); add('Other phonemes in this set', -P.phonemePhonemeInh * (s - f.phonemes[i]), 'inh');
+    add('Lexical route (phonological output lexicon)', nx.lexIn[i], 'exc'); add('Sublexical route', nx.gpcIn[i], 'gpc'); add('Other phonemes in this set', -P.phonemePhonemeInh * (s - f.phonemes[i]), 'inh');
   }
   return rows;
 }
@@ -436,7 +436,7 @@ function updateDom(k, t) {
 // Cascade timeline (also the scrubber). X axis = playback time, so early cycles are visibly stretched.
 
 const tl = $('tl'), tx = tl.getContext('2d'); let tlBase = null;
-const TL_ROWS = [['let', 'Letters', '#6fe3ff'], ['orth', 'Orthographic lexicon', '#ffb547'], ['phon', 'Phonological lexicon', '#ffb547'], ['gpc', 'GPC route', '#ff5aa0'], ['phm', 'Phonemes', '#6dfc9f']];
+const TL_ROWS = [['let', 'Letters', '#6fe3ff'], ['orth', 'Orth. input lexicon', '#ffb547'], ['phon', 'Phon. output lexicon', '#ffb547'], ['gpc', 'Sublexical conversion', '#ff5aa0'], ['phm', 'Phoneme system', '#ff8774']];
 const TLG = { l: 168, r: 12, t: 20, b: 4 };
 function tlX(c, W) { const cum = state.run.cum, k = Math.min(state.N, Math.max(0, Math.floor(c))), n = Math.min(state.N, k + 1); return TLG.l + (cum[k] + (cum[n] - cum[k]) * (c - k)) * (W - TLG.l - TLG.r); }
 function drawTimelineBase() {
@@ -608,13 +608,14 @@ function doHover() {
   let html = null;
   if (u && u.type === 'feat') { const li = state.sim.inputLetters[u.p], n = model.letterFeat[li].reduce((a, b) => a + b, 0); html = tipHTML(`Feature set, position ${u.p + 1}`, 'Fourteen strokes can make up a letter. Each stroke has a feature-present unit and a feature-absent unit; exactly one of each pair is on once the string is clamped.', state.t >= 1 ? `input “${letterSym(li)}”: ${n} present-units on, ${14 - n} absent-units on` : 'not yet clamped (cycle 1)', 'p. 215'); }
   else if (u && u.type === 'letter') html = tipHTML(`Letter unit “${letterSym(u.id)}”, position ${u.p + 1}`, 'Fill level = activation. Fed by matching features, fed back by words that contain it here.', `activation ${f3(buf.letters[u.p * NLET + u.id])} at cycle ${k}`, 'pp. 214–215', 'Click to see its inputs');
-  else if (u && u.type === 'phoneme') { const i = u.p * NPH + u.id; html = tipHTML(`Phoneme unit /${phonSym(u.id)}/, set ${u.p + 1}`, 'Fill level = activation; colour = which route is feeding it now. It is named once it passes the criterion line.', `activation ${f3(buf.phonemes[i])} at cycle ${k}\nfrom lexical route ${buf.lexIn[i].toFixed(4)}\nfrom GPC route     ${buf.gpcIn[i].toFixed(4)}`, 'pp. 216–218', 'Click to see its inputs'); }
+  else if (u && u.type === 'phoneme') { const i = u.p * NPH + u.id; html = tipHTML(`Phoneme unit /${phonSym(u.id)}/, set ${u.p + 1}`, 'Fill level = activation; colour = which route is feeding it now. It is named once it passes the criterion line.', `activation ${f3(buf.phonemes[i])} at cycle ${k}\nfrom lexical route ${buf.lexIn[i].toFixed(4)}\nfrom Sublexical route     ${buf.gpcIn[i].toFixed(4)}`, 'pp. 216–218', 'Click to see its inputs'); }
   else if (u && u.type === 'orth') html = tipHTML(`Word unit ${model.orthWords[u.id].toUpperCase()}`, 'Cells: amber where the letter in that position excites this word, violet where it inhibits it. Bar: activation.', `activation ${f3(buf.orth[u.id])} · frequency ${model.orthFreq[u.id].toLocaleString()}`, 'pp. 215–216', 'Click to see its inputs');
   else if (u && u.type === 'phon') html = tipHTML(`Pronunciation unit /${ipaStr(model.phonForms[u.id])}/`, `Linked one-to-one with ${model.p2o[u.id].map(w => model.orthWords[w].toUpperCase()).join(', ')}. Cells: amber where the phoneme in that set supports it, violet where it opposes it.`, `activation ${f3(buf.phon[u.id])}`, 'pp. 214–216', 'Click to see its inputs');
   else if (u && u.type === 'gpcLetter') { const at = TABLE1.gpcOnset + u.p * TABLE1.gpcInterval, r = state.sim.result; html = tipHTML(`GPC input, letter position ${u.p + 1}`, `This position becomes available to the route on cycle ${at}. Until then the route cannot see it, whatever the letter units are doing. The route stops adding letters once the string is named.`, r.named && state.opts.gpcRoute && at > r.cycle ? `never reached in this run: named at cycle ${r.cycle}, before cycle ${at}` : null, 'pp. 216–217'); }
-  else if (u && u.type === 'gpcOut') { const g = frameAt(k).gpc, s = g && g.slots[u.p]; html = s ? tipHTML(`GPC output, phoneme set ${u.p + 1}`, 'Sent to the phoneme system on every cycle. Its strength is .055 × the mean activation of the letters the rule consumed.', `/${s.blank ? 'end of word' : ipa(s.sym)}/  +${(TABLE1.gpcExc * s.act).toFixed(4)} per cycle`, 'p. 217') : null; }
+  else if (u && u.type === 'gpcOut') { const g = frameAt(k).gpc, s = g && g.slots[u.p]; html = s ? tipHTML(`Rule output, phoneme set ${u.p + 1}`, 'Sent to the phoneme system on every cycle. Its strength is .055 × the mean activation of the letters the rule consumed.', `/${s.blank ? 'end of word' : ipa(s.sym)}/  +${(TABLE1.gpcExc * s.act).toFixed(4)} per cycle`, 'p. 217') : null; }
   else if (u && u.type === 'tier') html = tipHTML(`${TIER_NAME[u.tier]} rules`, TIER_INFO[u.tier], `${(model.rulesByType[u.tier] || []).length} rules · currently ${state.opts.rules[u.tier] ? 'ON' : 'OFF'}`, 'pp. 216–217', 'Click to switch this tier on or off');
   else if (u && u.type === 'body') html = tipHTML(INFO_BODY.title, INFO_BODY.role, `currently ${state.opts.rules.body ? 'ON' : 'OFF'} · ${(model.rulesByType.body || []).length} rules`, null, 'Click to switch');
+  else if (p.group && GROUPS[p.group]) { const G = GROUPS[p.group]; html = tipHTML(G.title, G.role, `members: ${G.members.map(k => INFO[k].title.replace(/ \(.*\)$/, '')).join(', ')}`, G.page); }
   else if (p.pipe && stage.pipes[p.pipe]) { const inf = stage.pipes[p.pipe].info; html = tipHTML(inf.title, inf.role, null, 'Fig. 7, Table 1'); }
   else if (p.component) { const m = INFO[p.component]; html = tipHTML(m.title, m.role, null, m.src, 'Click to zoom in'); }
   sceneEl.classList.toggle('hot', !!(u || p.component)); stage.setHover(p.component);

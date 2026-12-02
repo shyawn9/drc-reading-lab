@@ -9,7 +9,7 @@
 :root {
   --bg: #0a0d16; --panel: rgba(15, 20, 35, 0.9); --panel-solid: #0f1423; --line: rgba(130, 150, 210, 0.18);
   --fg: #eef1fa; --muted: #8b95b3;
-  --visual: #6fe3ff; --lexical: #ffb547; --gpc: #ff5aa0; --inhib: #8f93ff; --ok: #6dfc9f; --ext: #42f5c8;
+  --visual: #6fe3ff; --lexical: #ffb547; --gpc: #ff5aa0; --pool: #ff8774; --inhib: #8f93ff; --ok: #6dfc9f; --ext: #42f5c8;
   --font-display: "Space Grotesk", "Noto Sans", system-ui, sans-serif;
   --font-body: "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -209,7 +209,7 @@ input[type=range] { width: 100%; accent-color: var(--fg); }
     <section>
       <h2>Routes (lesions, p. 221)</h2>
       <div class="toggle"><span class="lab">Lexical non-semantic route<small>letters → lexicons → phonemes</small></span><button class="switch" id="swLex" role="switch" aria-checked="true" style="--sw: var(--lexical)" aria-label="Lexical route"></button></div>
-      <div class="toggle"><span class="lab">GPC route (nonlexical)<small>serial grapheme–phoneme rules</small></span><button class="switch" id="swGpc" role="switch" aria-checked="true" style="--sw: var(--gpc)" aria-label="GPC route"></button></div>
+      <div class="toggle"><span class="lab">Sublexical route<small>serial grapheme–phoneme rules (the paper’s GPC route)</small></span><button class="switch" id="swGpc" role="switch" aria-checked="true" style="--sw: var(--gpc)" aria-label="Sublexical route"></button></div>
     </section>
     <section>
       <h2>GPC rule set</h2>
@@ -229,13 +229,14 @@ input[type=range] { width: 100%; accent-color: var(--fg); }
     <section>
       <h2>How to read the diagram</h2>
       <div class="legend">
-        <span><i style="background:var(--visual)"></i>Visual input</span>
+        <span><i style="background:var(--visual)"></i>Shared input</span>
         <span><i style="background:var(--lexical)"></i>Lexical route</span>
-        <span><i style="background:var(--gpc)"></i>GPC route</span>
+        <span><i style="background:var(--gpc)"></i>Sublexical route</span>
+        <span><i style="background:var(--pool)"></i>Routes pooled</span>
         <span><i style="background:var(--inhib)"></i>Inhibition</span>
         <span><i style="background:var(--ok)"></i>Criterion / named</span>
         <span><i style="background:var(--ext)"></i>Body–rime (1.2)</span>
-        <span class="ends">A unit's fill level is its activation. Pathways end in an arrowhead (excitation) or a round end (inhibition), as in Fig. 7. Each pulse is the signal sent during one cycle.</span>
+        <span class="ends">Colour follows the paper's grouping: the shared input levels, the two routes, and the phoneme system where their input is added together, drawn in the mix of the two route colours (pp. 214–217). Each tinted frame is one of those groups; hover its label for the reasons. A unit's fill level is its activation. Pathways end in an arrowhead (excitation) or a round end (inhibition), as in Fig. 7. Each pulse is the signal sent during one cycle.</span>
       </div>
       <details>
         <summary>Table 1 parameters (p. 218)</summary>
