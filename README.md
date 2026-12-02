@@ -17,6 +17,7 @@ over 1–30 seconds (10 s by default), showing every layer and the connections b
 | Path | What it is |
 |---|---|
 | `docs/MASTER_PROMPT.md` | The brief the visualizer is built to (version 2): what every visual element must communicate. |
+| `docs/index.html` | The built page GitHub Pages serves (written by `tools/build.py`; one file, so a reload never mixes old and new code). |
 | `docs/SPEC.md` | The model as the 2001 paper specifies it, with page references, and every place where we had to choose (D1–D11). |
 | `src/drc.js` | The simulation engine (equations, Table 1 parameters, serial GPC route, naming criterion). |
 | `src/stage.js` | The 3D architecture: enclosed components, pathways with per-cycle pulses, lexicon candidates, the GPC stage, phoneme buckets. |
