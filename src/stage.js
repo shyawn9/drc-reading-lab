@@ -30,8 +30,8 @@ const WHITE = new THREE.Color('#ffffff'), TMP = new THREE.Color(), V = new THREE
 // Navigation added on top of OrbitControls:
 //  * trackpad pinch zooms as readily as a two-finger scroll does (browsers report a pinch as tiny
 //    ctrl+wheel deltas, Safari as gesture events, so both are scaled up and replayed as ordinary wheel input);
-//  * a right-button drag (or control-click drag, the Mac's right click) grabs the diagram plane and pans it
-//    exactly under the pointer, with no easing. A left-button drag does nothing, and nothing rotates: the diagram is flat.
+//  * a click-and-drag (one finger on a trackpad; the right button works too) grabs the diagram plane and pans it
+//    exactly under the pointer, with no easing. Nothing rotates: the diagram is flat. A click without a drag still selects.
 const PINCH_GAIN = 20;
 function installNavigation(host, canvas, camera, controls, stopFly) {
   const replay = (src, deltaY) => canvas.dispatchEvent(new WheelEvent('wheel', {
@@ -55,7 +55,7 @@ function installNavigation(host, canvas, camera, controls, stopFly) {
   });
   host.addEventListener('gestureend', e => e.preventDefault());
 
-  // right-drag to pan: the world point under the pointer when the button went down stays under the pointer
+  // drag to pan: the world point under the pointer when the button went down stays under the pointer
   controls.mouseButtons.LEFT = -1; controls.mouseButtons.RIGHT = -1;   // OrbitControls does nothing on mouse drags
   const rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), grab = new THREE.Vector3(), hit = new THREE.Vector3();
   const zPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), viewPlane = new THREE.Plane(), dir = new THREE.Vector3();
@@ -74,9 +74,8 @@ function installNavigation(host, canvas, camera, controls, stopFly) {
   }
   host.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    const ctrlClick = e.button === 0 && e.ctrlKey;
-    if ((e.button !== 2 && !ctrlClick) || e.pointerType === 'touch') return;
-    panMask = ctrlClick ? 1 : 2;
+    if ((e.button !== 0 && e.button !== 2) || e.pointerType === 'touch') return;
+    panMask = e.button === 0 ? 1 : 2;
     plane = zPlane;
     if (!cast(e.clientX, e.clientY, plane, grab)) {        // pointer off the diagram plane: use the plane facing the camera
       camera.getWorldDirection(dir); plane = viewPlane.setFromNormalAndCoplanarPoint(dir, controls.target);

@@ -20,7 +20,7 @@ html, body { height: 100%; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; overflow: hidden; -webkit-font-smoothing: antialiased; }
 #app { position: fixed; inset: 0; }
-#scene { position: absolute; inset: 0; cursor: default; }
+#scene { position: absolute; inset: 0; cursor: grab; }
 #scene.hot { cursor: pointer; }
 #scene.grabbing, #scene.grabbing.hot { cursor: grabbing; }
 #scene canvas { display: block; }
@@ -242,7 +242,7 @@ input[type=range] { width: 100%; accent-color: var(--fg); }
         <table class="t1" id="t1"></table>
       </details>
       <p class="note" id="dataNote"></p>
-      <p class="note">Moving around: right-drag to slide the diagram (on a trackpad, press with two fingers and drag, or hold Control while dragging). Pinch or scroll to zoom. Click a box to fly to it; Esc returns to the overview.</p>
+      <p class="note">Moving around: click and drag to slide the diagram (one finger on a trackpad). Pinch or scroll to zoom. Click a box to fly to it; Esc returns to the overview.</p>
       <p class="note" id="buildNote">Build: development copy</p>
     </section>
   </aside>
