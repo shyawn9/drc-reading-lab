@@ -24,7 +24,7 @@ export const LAYOUT = {
   gpc: { x: 15.3, y: Y0 - 14.5, w: 15, h: 7.2, title: 'Sublexical conversion system', sub: 'grapheme–phoneme rules', color: 'gpc' },
   phm: { x: 0, y: Y0 - 23.5, w: 11.6, h: 4.6, title: 'Phoneme system', color: 'pool' },
   speech: { x: 10.6, y: Y0 - 23.5, w: 6.6, h: 2.8, title: 'Speech', color: 'ok' },
-  sem: { x: -4.8, y: Y0 - 14.5, w: 5.4, h: 2.4, title: 'Semantic system', color: 'faint', ghost: true },
+  sem: { x: -4.8, y: Y0 - 14.5, w: 6.0, h: 2.4, title: 'Semantic system', color: 'faint', ghost: true },
 };
 // The paper's own grouping of the components; each is drawn as a tinted frame with its label along the bottom edge.
 export const GROUPS = {
@@ -144,6 +144,19 @@ export function createStage(host) {
   const addHit = (parent, w, h, x, y, userData, z = 0.03) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), hitMat); m.position.set(x, y, z); m.userData = userData; parent.add(m); hits.push(m); return m; };
 
   // ---- components (enclosed, titled boxes) -----------------------------------------------------
+
+  // Dashed = part of the theory but not built into the model: the reason the paper draws the semantic system
+  // and its connections dashed in its diagram of the model (docs/SPEC.md). Dashes are thin meshes, so they stay visible.
+  function dashes(parent, pts, color, t = 0.06, z = 0.012, dash = 0.28, gap = 0.18) {
+    const mat = new THREE.MeshBasicMaterial({ color: col(color), transparent: true, depthWrite: false });
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], L = Math.hypot(x2 - x1, y2 - y1), ang = Math.atan2(y2 - y1, x2 - x1);
+      for (let d = 0; d < L; d += dash + gap) {
+        const len = Math.min(dash, L - d), c = d + len / 2, m = new THREE.Mesh(new THREE.PlaneGeometry(len, t), mat);
+        m.position.set(x1 + Math.cos(ang) * c, y1 + Math.sin(ang) * c, z); m.rotation.z = ang; m.renderOrder = 0.6; parent.add(m);
+      }
+    }
+  }
   const comps = {};
   for (const [id, L] of Object.entries(LAYOUT)) {
     const g = new THREE.Group(); g.position.set(L.x, L.y, 0); scene.add(g);
@@ -309,12 +322,10 @@ export function createStage(host) {
     const g = comps.speech.g;
     speech.text = makeLabel('', { size: 0.8, font: 'ipa', weight: 600 }); speech.text.position.set(0, -0.2, 0.01); g.add(speech.text);
     speech.sub = makeLabel('', { size: 0.3, weight: 500, color: C.muted }); speech.sub.position.set(0, -0.98, 0.01); g.add(speech.sub);
-    const s = comps.sem.g;
-    const a = makeLabel('not implemented', { size: 0.27, weight: 600, color: C.muted }); a.position.set(0, -0.2, 0.01); s.add(a);
-    const b = makeLabel('in the 2001 model', { size: 0.27, weight: 600, color: C.muted }); b.position.set(0, -0.62, 0.01); s.add(b);
-    for (const [x1, y1, x2, y2] of [[comps.sem.left, comps.sem.y + 0.5, comps.orth.right, comps.orth.bottom + 0.6], [comps.sem.left, comps.sem.y - 0.5, comps.phon.right, comps.phon.top - 0.4]]) {
-      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1, y1, 0), new THREE.Vector3(x2, y2, 0)]), new THREE.LineDashedMaterial({ color: col('faint'), dashSize: 0.22, gapSize: 0.2 })); ln.computeLineDistances(); scene.add(ln);
-    }
+    const s = comps.sem.g, sw = comps.sem.w / 2, sh = comps.sem.h / 2;
+    dashes(s, [[-sw, sh], [sw, sh], [sw, -sh], [-sw, -sh], [-sw, sh]], 'muted');
+    for (const [t, y] of [['reading via word meaning', -0.22], ['part of the theory · not built', -0.62]]) { const l = makeLabel(t, { size: 0.3, weight: 600, color: C.muted }); l.position.set(0, y, 0.01); s.add(l); }
+    for (const [x1, y1, x2, y2] of [[comps.sem.left, comps.sem.y + 0.5, comps.orth.right, comps.orth.bottom + 0.6], [comps.sem.left, comps.sem.y - 0.5, comps.phon.right, comps.phon.top - 0.4]]) dashes(scene, [[x1, y1], [x2, y2]], 'muted', 0.045, 0.03);
   }
 
   // ---- pathways between components (Fig. 7): arrowhead = excitation, round end = inhibition --------

@@ -140,3 +140,8 @@ number. The scan adds no time. Criterion above .70 simulates reading "at leisure
   system*, a role name, with *grapheme–phoneme rules* as its subtitle; in CDP+ the same role is filled by a learned
   network (subtitle *TLA network*). The route is called the *sublexical route* (the paper's GPC or nonlexical route;
   the paper's terms stay in tooltips and in Table 1's parameter labels).
+- **D15 — The semantic system is dashed, and visible text never relies on the paper's figures** (user decision,
+  2026-12-02). The lab is for anyone, not only readers of the paper. The semantic system and its links are drawn with a
+  dashed outline, labelled "reading via word meaning · part of the theory · not built", and the legend says what dashed
+  means. This keeps the paper's reason for drawing it: part of the dual-route theory, not implemented in the 2001
+  model. No visible text says "Fig. N"; citations give pages instead.

@@ -7,7 +7,7 @@ import { refreshLabels } from './ui3d.js';
 
 const EXAMPLES = [
   ['pint', 'irregular'], ['mint', 'regular'], ['chef', 're-parse'], ['yacht', 'irregular'],
-  ['starn', 'nonword'], ['brane', 'sounds real'], ['slint', 'nonword'], ['strap', 'Fig. 9'],
+  ['starn', 'nonword'], ['brane', 'sounds real'], ['slint', 'nonword'], ['strap', 'worked example'],
 ];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
@@ -38,7 +38,7 @@ const INFO = {
   speech: { title: 'Speech (naming)', src: 'pp. 217–218',
     role: 'After every cycle the phoneme sets are scanned left to right. The string is named when the first set won by the blank has it above the criterion and the winner of every earlier set is above the criterion too. The naming latency is that cycle number.' },
   sem: { title: 'Semantic system', src: 'p. 217',
-    role: 'Part of the dual-route theory (the lexical semantic route), but not implemented in the 2001 model. It is drawn so the whole architecture of Fig. 7 is visible.' },
+    role: 'Dual-route theory has a third way to read a word aloud: from its spelling to its meaning, and from its meaning to its pronunciation (the lexical semantic route). Coltheart et al. include it in their diagram of DRC but did not build it in the 2001 model. It is dashed here for the same reason: part of the theory, but nothing in this simulation ever activates it.' },
 };
 const EVENT_FOCUS = { visual: 'let', lex: 'orth', gpc: 'gpc', ext: 'gpc', conflict: 'phm', crit: 'phm', named: null };
 
@@ -616,7 +616,7 @@ function doHover() {
   else if (u && u.type === 'tier') html = tipHTML(`${TIER_NAME[u.tier]} rules`, TIER_INFO[u.tier], `${(model.rulesByType[u.tier] || []).length} rules · currently ${state.opts.rules[u.tier] ? 'ON' : 'OFF'}`, 'pp. 216–217', 'Click to switch this tier on or off');
   else if (u && u.type === 'body') html = tipHTML(INFO_BODY.title, INFO_BODY.role, `currently ${state.opts.rules.body ? 'ON' : 'OFF'} · ${(model.rulesByType.body || []).length} rules`, null, 'Click to switch');
   else if (p.group && GROUPS[p.group]) { const G = GROUPS[p.group]; html = tipHTML(G.title, G.role, `members: ${G.members.map(k => INFO[k].title.replace(/ \(.*\)$/, '')).join(', ')}`, G.page); }
-  else if (p.pipe && stage.pipes[p.pipe]) { const inf = stage.pipes[p.pipe].info; html = tipHTML(inf.title, inf.role, null, 'Fig. 7, Table 1'); }
+  else if (p.pipe && stage.pipes[p.pipe]) { const inf = stage.pipes[p.pipe].info; html = tipHTML(inf.title, inf.role, null, 'pp. 214–218, Table 1'); }
   else if (p.component) { const m = INFO[p.component]; html = tipHTML(m.title, m.role, null, m.src, 'Click to zoom in'); }
   sceneEl.classList.toggle('hot', !!(u || p.component)); stage.setHover(p.component);
   if (!html) { tip.hidden = true; return; }

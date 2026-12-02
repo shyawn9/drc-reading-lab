@@ -125,6 +125,7 @@ button { cursor: pointer; }
 .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
 .legend .ends { grid-column: 1 / -1; }
+.legend i.dash { background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 8px); }
 details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 table.t1 { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
 table.t1 td { padding: 2px 0; border-bottom: 1px solid var(--line); }
@@ -234,9 +235,10 @@ input[type=range] { width: 100%; accent-color: var(--fg); }
         <span><i style="background:var(--gpc)"></i>Sublexical route</span>
         <span><i style="background:var(--pool)"></i>Routes pooled</span>
         <span><i style="background:var(--inhib)"></i>Inhibition</span>
+        <span><i class="dash"></i>Dashed: in the theory, not built</span>
         <span><i style="background:var(--ok)"></i>Criterion / named</span>
         <span><i style="background:var(--ext)"></i>Body–rime (1.2)</span>
-        <span class="ends">Colour follows the paper's grouping: the shared input levels, the two routes, and the phoneme system where their input is added together, drawn in the mix of the two route colours (pp. 214–217). Each tinted frame is one of those groups; hover its label for the reasons. A unit's fill level is its activation. Pathways end in an arrowhead (excitation) or a round end (inhibition), as in Fig. 7. Each pulse is the signal sent during one cycle.</span>
+        <span class="ends">Colour follows the paper's grouping: the shared input levels, the two routes, and the phoneme system where their input is added together, drawn in the mix of the two route colours (pp. 214–217). Each tinted frame is one of those groups; hover its label for the reasons. A unit's fill level is its activation. Pathways end in an arrowhead (excitation) or a round end (inhibition), as in the paper's diagram of the model. Each pulse is the signal sent during one cycle.</span>
       </div>
       <details>
         <summary>Table 1 parameters (p. 218)</summary>
