@@ -594,7 +594,7 @@ sceneEl.addEventListener('pointerleave', () => { tip.hidden = true; pointer = nu
 sceneEl.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; tip.hidden = true; nudge(); });
 sceneEl.addEventListener('wheel', () => nudge(), { passive: true });
 sceneEl.addEventListener('pointerup', e => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (e.button !== 0 || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   const p = stage.pick(e.clientX, e.clientY), u = stage.resolve(p.unit);
   if (u && u.type === 'body') { toggleBody(); return; }
   if (u && u.type === 'tier') { toggleTier(u.tier); return; }

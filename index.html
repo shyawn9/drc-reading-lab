@@ -22,6 +22,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 #app { position: fixed; inset: 0; }
 #scene { position: absolute; inset: 0; cursor: grab; }
 #scene.hot { cursor: pointer; }
+#scene.grabbing, #scene.grabbing.hot { cursor: grabbing; }
 #scene canvas { display: block; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }

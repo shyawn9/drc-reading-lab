@@ -27,6 +27,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 #app { position: fixed; inset: 0; }
 #scene { position: absolute; inset: 0; cursor: grab; }
 #scene.hot { cursor: pointer; }
+#scene.grabbing, #scene.grabbing.hot { cursor: grabbing; }
 #scene canvas { display: block; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -945,6 +946,74 @@ const upGeo = new THREE.PlaneGeometry(1, 1); upGeo.translate(0, 0.5, 0);
 const flat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color: col(color), transparent: true, opacity, depthWrite: false });
 const WHITE = new THREE.Color('#ffffff'), TMP = new THREE.Color(), V = new THREE.Vector3();
 
+// ------------------------------------------------------------------------------------------
+// Navigation added on top of OrbitControls:
+//  * trackpad pinch zooms as readily as a two-finger scroll does (browsers report a pinch as tiny
+//    ctrl+wheel deltas, Safari as gesture events, so both are scaled up and replayed as ordinary wheel input);
+//  * right-button drag grabs the diagram plane and pans it exactly under the pointer, with no easing.
+const PINCH_GAIN = 20;
+function installNavigation(host, canvas, camera, controls, stopFly) {
+  const replay = (src, deltaY) => canvas.dispatchEvent(new WheelEvent('wheel', {
+    deltaY: Math.max(-600, Math.min(600, deltaY)), deltaMode: 0, clientX: src.clientX, clientY: src.clientY, bubbles: true, cancelable: true,
+  }));
+  let lastPinchWheel = -1e9;
+  host.addEventListener('wheel', e => {
+    // a pinch arrives as ctrl+wheel with small pixel deltas; a mouse wheel with ctrl held sends whole notches
+    if (!e.ctrlKey || e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50) return;
+    e.preventDefault(); e.stopPropagation(); lastPinchWheel = performance.now();
+    replay(e, e.deltaY * PINCH_GAIN);
+  }, { capture: true, passive: false });
+  // Safari: pinch comes as gesture events carrying a cumulative scale
+  let gScale = 1;
+  host.addEventListener('gesturestart', e => { e.preventDefault(); gScale = 1; });
+  host.addEventListener('gesturechange', e => {
+    e.preventDefault();
+    const s = e.scale || 1, r = s / gScale; gScale = s;
+    if (performance.now() - lastPinchWheel < 200 || !(r > 0) || r === 1) return;   // already handled as wheel input
+    replay(e, -100 * Math.log(r) * PINCH_GAIN);
+  });
+  host.addEventListener('gestureend', e => e.preventDefault());
+
+  // right-button pan: the world point under the pointer when the button went down stays under the pointer
+  controls.mouseButtons.RIGHT = -1;                      // OrbitControls ignores the right button now
+  const rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), grab = new THREE.Vector3(), hit = new THREE.Vector3();
+  const zPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), viewPlane = new THREE.Plane(), dir = new THREE.Vector3();
+  let plane = zPlane, panId = null;
+  function cast(x, y, pl, out) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    camera.updateMatrixWorld(); rc.setFromCamera(ndc, camera);
+    const p = rc.ray.intersectPlane(pl, out);
+    return p && p.distanceTo(camera.position) < 25 * camera.position.distanceTo(controls.target) ? p : null;
+  }
+  function end(e) {
+    if (panId === null || (e && e.pointerId !== panId)) return;
+    try { canvas.releasePointerCapture(panId); } catch (_) {}
+    panId = null; host.classList.remove('grabbing');
+  }
+  host.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 2 || e.pointerType === 'touch') return;
+    plane = zPlane;
+    if (!cast(e.clientX, e.clientY, plane, grab)) {        // pointer off the diagram plane: use the plane facing the camera
+      camera.getWorldDirection(dir); plane = viewPlane.setFromNormalAndCoplanarPoint(dir, controls.target);
+      if (!cast(e.clientX, e.clientY, plane, grab)) return;
+    }
+    stopFly(); panId = e.pointerId; host.classList.add('grabbing');
+    try { canvas.setPointerCapture(panId); } catch (_) {}
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== panId) return;
+    if (!(e.buttons & 2)) { end(e); return; }
+    if (!cast(e.clientX, e.clientY, plane, hit)) return;
+    grab.sub(hit); camera.position.add(grab); controls.target.add(grab);   // grab - hit: shift that brings the point back
+    camera.updateMatrixWorld(); grab.add(hit);                              // restore the grabbed world point
+  });
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('lostpointercapture', end);
+}
+
 function createStage(host) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
@@ -959,6 +1028,7 @@ function createStage(host) {
   controls.zoomSpeed = 3.2; controls.zoomToCursor = true; controls.rotateSpeed = 0.55; controls.screenSpacePanning = true;
   const fly = { on: false, T: new THREE.Vector3(), P: new THREE.Vector3() };
   controls.addEventListener('start', () => { fly.on = false; });
+  installNavigation(host, renderer.domElement, camera, controls, () => { fly.on = false; });
 
   const detail = [];                     // small captions, shown only when zoomed in far enough to read
   const fine = l => { detail.push(l); return l; };
@@ -2065,7 +2135,7 @@ sceneEl.addEventListener('pointerleave', () => { tip.hidden = true; pointer = nu
 sceneEl.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; tip.hidden = true; nudge(); });
 sceneEl.addEventListener('wheel', () => nudge(), { passive: true });
 sceneEl.addEventListener('pointerup', e => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  if (e.button !== 0 || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   const p = stage.pick(e.clientX, e.clientY), u = stage.resolve(p.unit);
   if (u && u.type === 'body') { toggleBody(); return; }
   if (u && u.type === 'tier') { toggleTier(u.tier); return; }
